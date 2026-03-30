@@ -1,0 +1,7 @@
+node_modules/
+
+# Local build outputs (keep this repo as sources-only; copy artifacts into the full plugin when needed)
+/js/
+/css/
+/blocks/build/
+/includes/settings/dist/

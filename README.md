@@ -85,15 +85,21 @@ Do **not** commit `node_modules/`. Add them to `.gitignore` if needed.
 
 ## Build (regenerate compiled assets)
 
-Requires [Node.js](https://nodejs.org/) (LTS **v18** or **v20**). Outputs below assume you have a **full plugin** checkout next to this tree (so `js/`, `blocks/build/`, `includes/settings/dist/` exist); otherwise run builds inside the main plugin repo after copying sources back, or adjust output paths in your toolchain.
+Requires [Node.js](https://nodejs.org/) (LTS **v18** or **v20**).
+
+This repository is **not** a full WordPress plugin tree. Webpack is configured to emit **`js/`** and **`css/` at the root of this repo** when you run the steps below. Copy those folders (plus `blocks/build/` and `includes/settings/dist/`) into your full `divi-ajax-filter` checkout when you need to align compiled files with the private plugin.
+
+**Do not** run `npm run build` or `npm start` at the repo root here — those scripts point at `divi-scripts` / `dev/` paths that exist only in the full plugin project. Only the commands below apply to this slim tree.
 
 From **this repository root**:
 
-1. `npm install` then `npm run build:assets` — webpack; in a full plugin layout, updates files under `js/`.
-2. `cd blocks && npm install && npm run build` — `@wordpress/scripts`; output `blocks/build/`.
-3. `cd includes/settings && npm install && npm run build` — Vite; output `includes/settings/dist/`.
+1. `npm install` then **`npm run build:assets`** — webpack → writes `./js/*.min.js` and related CSS outputs under `./css/` (see `webpack.config.js`).
+2. `cd blocks && npm install && npm run build` — `@wordpress/scripts` → `./blocks/build/`.
+3. `cd includes/settings && npm install && npm run build` — Vite → `./includes/settings/dist/`.
 
-Use **Node 20** for root + blocks and **Node 18** for `includes/settings` if you mirror CI (see `divi-ajax-filter/.github/workflows/package-blocks-free.yaml`).
+Use **Node 20** for root + blocks and **Node 18** for `includes/settings` if you mirror CI (`divi-ajax-filter/.github/workflows/package-blocks-free.yaml`).
+
+`.gitignore` excludes `node_modules/` and typical build output folders so they are not committed by mistake.
 
 ---
 
