@@ -1,0 +1,1146 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "divi-ajax-filter/filter-posts-item",
+    "version": "0.1.0",
+    "title": "Filter Posts Item",
+    "category": "ajax-filter",
+    "description": "Filter Posts Item",
+    "icon": "filter",
+    "example": {},
+    "attributes": {
+        "blockSelectorId": {
+            "type": "string",
+            "default": ""
+        },
+        "postType": {
+            "type": "string",
+            "default": "post"
+        },
+        "filter": {
+            "type": "string",
+            "default": "category"
+        },
+        "filterTaxonomy": {
+            "type": "string",
+            "default": ""
+        },
+        "filterPostTypes": {
+            "type": "array",
+            "default": ["post"],
+            "items": {
+                "type": "string"
+            }
+        },
+        "filterCustomMeta": {
+            "type": "string",
+            "default": ""
+        },
+        "filterAcf": {
+            "type": "string",
+            "default": ""
+        },
+        "filterProductAttribute": {
+            "type": "string",
+            "default": ""
+        },
+        "deselectIncluded": {
+            "type": "boolean",
+            "default": false
+        },
+        "termOrder": {
+            "type": "string",
+            "default": "name"
+        },
+        "includeOptions": {
+            "type": "string",
+            "default": ""
+        },
+        "excludeOptions": {
+            "type": "string",
+            "default": ""
+        },
+        "filterType": {
+            "type": "string",
+            "default": "select"
+        },
+        "filterValueType": {
+            "type": "string",
+            "default": "string"
+        },
+        "dateSingle": {
+            "type": "boolean",
+            "default": true
+        },
+        "dateFormat": {
+            "type": "string",
+            "default": "MM/DD/YYYY"
+        },
+        "datePlaceholder": {
+            "type": "string",
+            "default": "Pick a date or date range"
+        },
+        "dateDisable": {
+            "type": "string",
+            "default": "none"
+        },
+        "dateLocale": {
+            "type": "string",
+            "default": "en-GB"
+        },
+        "rangeType": {
+            "type": "string",
+            "default": "double"
+        },
+        "swatches": {
+            "type": "boolean",
+            "default": false
+        },
+        "minPrice": {
+            "type": "string",
+            "default": "store"
+        },
+        "maxPrice": {
+            "type": "string",
+            "default": "store"
+        },
+        "showParamaters": {
+            "type": "string",
+            "default": "no"
+        },
+        "filterParamContainer": {
+            "type": "string",
+            "default": ""
+        },
+        "showLabel": {
+            "type": "boolean",
+            "default": true
+        },
+        "customLabel": {
+            "type": "string",
+            "default": ""
+        },
+        "filterWidth": {
+            "type": "string",
+            "default": "et_pb_column_4_4"
+        },
+        "radioStyle": {
+            "type": "string",
+            "default": "radio"
+        },
+        "radioDeselect": {
+            "type": "boolean",
+            "default": false
+        },
+        "multipleRelation": {
+            "type": "string",
+            "default": "or"
+        },
+        "radioApperance": {
+            "type": "string",
+            "default": "normal"
+        },
+        "swatchSource": {
+            "type": "string",
+            "default": "woo"
+        },
+        "swatchAcfName": {
+            "type": "string",
+            "default": "none"
+        },
+        "swatchAllImage": {
+            "type": "string",
+            "default": ""
+        },
+        "swatchEnableName": {
+            "type": "boolean",
+            "default": false
+        },
+        "swatchNamePosition": {
+            "type": "string",
+            "default": "above"
+        },
+        "radioDiviStyle": {
+            "type": "string",
+            "default": "radio"
+        },
+        "radioInline": {
+            "type": "boolean",
+            "default": false
+        },
+        "radioGap": {
+            "type": "number",
+            "default": 20
+        },
+        "radioSpacingHorizontal": {
+            "type": "number",
+            "default": 8
+        },
+        "radioSpacingVertical": {
+            "type": "number",
+            "default": 8
+        },
+        "radioHideAll": {
+            "type": "boolean",
+            "default": false
+        },
+        "radioAllLabel": {
+            "type": "string",
+            "default": "All"
+        },
+        "radioLimitHeight": {
+            "type": "boolean",
+            "default": false
+        },
+        "radioMaxHeight": {
+            "type": "number",
+            "default": 200
+        },
+        "radioMoreText": {
+            "type": "string",
+            "default": "Show More"
+        },
+        "radioLessText": {
+            "type": "string",
+            "default": "Show Less"
+        },
+        "radioMoreIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronDown",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M17.5 11.6L12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "radioLessIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronUp",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M6.5 12.4L12 8l5.5 4.4-.9 1.2L12 10l-4.5 3.6-1-1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "selectEnableSelect2": {
+            "type": "boolean",
+            "default": false
+        },
+        "selectFirstOptionText": {
+            "type": "string",
+            "default": "-- Select Option --"
+        },
+        "rangeHideMinMaxLabels": {
+            "type": "boolean",
+            "default": false
+        },
+        "rangeHideFromToLabels": {
+            "type": "boolean",
+            "default": false
+        },
+        "rangeValueSource": {
+            "type": "string",
+            "default": "default"
+        },
+        "rangeFromNumber": {
+            "type": "number",
+            "default": 0
+        },
+        "rangeToNumber": {
+            "type": "number",
+            "default": 100
+        },
+        "rangeCustomValues": {
+            "type": "string",
+            "default": "0, 10, 100, 1000, 10000, 100000, 1000000"
+        },
+        "rangeBreakPointer": {
+            "type": "string",
+            "default": ""
+        },
+        "rangeStep": {
+            "type": "number",
+            "default": 1
+        },
+        "rangePrettify": {
+            "type": "boolean",
+            "default": true
+        },
+        "rangePrettifySeparator": {
+            "type": "string",
+            "default": " "
+        },
+        "rangePrefixText": {
+            "type": "string",
+            "default": ""
+        },
+        "rangeSuffixText": {
+            "type": "string",
+            "default": ""
+        },
+        "rangePrimaryFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "rangePrimaryTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "rangePrimaryTextColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "rangePrimaryFontSize": {
+            "type": "string",
+            "default": "14px"
+        },
+        "rangePrimaryFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "rangePrimaryLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "rangePrimaryLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "rangePrimaryTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "rangePrimaryTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "rangePrimaryTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "rangePrimaryTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "rangePrimaryTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "rangeSecondaryFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "rangeSecondaryTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "rangeSecondaryTextColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "rangeSecondaryFontSize": {
+            "type": "string",
+            "default": "14px"
+        },
+        "rangeSecondaryFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "rangeSecondaryLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "rangeSecondaryLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "rangeSecondaryTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "rangeSecondaryTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "rangeSecondaryTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "rangeSecondaryTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "rangeSecondaryTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "searchPlaceholder": {
+            "type": "string",
+            "default": "Search..."
+        },
+        "searchMakeNumber": {
+            "type": "boolean",
+            "default": false
+        },
+        "searchTypingDelay": {
+            "type": "number",
+            "default": 2000
+        },
+        "filterTaxonomyType": {
+            "type": "string",
+            "default": "all_cat_sub"
+        },
+        "filterTaxonomyParentTerm": {
+            "type": "string",
+            "default": ""
+        },
+        "filterTaxonomyDisableHierarchical": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterTaxonomySubCategoryIdentification": {
+            "type": "string",
+            "default": "prefix"
+        },
+        "filterTaxonomySubCatPrefix": {
+            "type": "string",
+            "default": "--"
+        },
+        "filterTaxonomyCollapsibleCategories": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterTaxonomyDisableParentFilter": {
+            "type": "boolean",
+            "default": true
+        },
+        "filterTaxonomySubCatEnableAll": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterTaxonomyCatCollapseIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronDown",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M17.5 11.6L12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "filterTaxonomyCatCollapseCloseIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronUp",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M6.5 12.4L12 8l5.5 4.4-.9 1.2L12 10l-4.5 3.6-1-1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "filterAcfCategorize": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterAcfCategorizeTaxonomy": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterAcfCategorizeShowAll": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterAcfMapName": {
+            "type": "string",
+            "default": ""
+        },
+        "filterAcfMapRadiusPlaceholder": {
+            "type": "string",
+            "default": "Enter Radius"
+        },
+        "filterAcfMapRadiusValue": {
+            "type": "number",
+            "default": 10
+        },
+        "filterAcfMapRadiusUnit": {
+            "type": "string",
+            "default": "km"
+        },
+        "filterAcfMapInline": {
+            "type": "boolean",
+            "default": true
+        },
+        "filterAcfMapDropdown": {
+            "type": "boolean",
+            "default": true
+        },
+        "filterAcfMapDropdownValues": {
+            "type": "string",
+            "default": "1,2,5,10,20,50,100"
+        },
+        "filterAcfTrueText": {
+            "type": "string",
+            "default": "Yes"
+        },
+        "filterAcfFalseText": {
+            "type": "string",
+            "default": "No"
+        },
+        "filterAcfDatabaseQueryEnable": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterAcfDatabaseTableMap": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterAcfTableColumnMap": {
+            "type": "string",
+            "default": "none"
+        },
+        "showEmptyOptions": {
+            "type": "boolean",
+            "default": false
+        },
+        "hideEmptyOptionsOnLoad": {
+            "type": "boolean",
+            "default": false
+        },
+        "displayCurrentTermsOnly": {
+            "type": "boolean",
+            "default": false
+        },
+        "hideFilterWhenEmpty": {
+            "type": "boolean",
+            "default": true
+        },
+        "filterCountEnable": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterCountEnableDuplicationParent": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterCountEnableDuplication": {
+            "type": "boolean",
+            "default": false
+        },
+        "conditionalID": {
+            "type": "string",
+            "default": ""
+        },
+        "conditionalTitle": {
+            "type": "string",
+            "default": ""
+        },
+        "conditionalEnable": {
+            "type": "boolean",
+            "default": false
+        },
+        "conditionalRelation": {
+            "type": "string",
+            "default": "off"
+        },
+        "conditionalRules": {
+            "type": "array",
+            "default": []
+        },
+        "isEditing": {
+            "type": "boolean",
+            "default": false
+        },
+        "backgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "backgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "gradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "gradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "gradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "backgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "backgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "textAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "textShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "textShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "textShadowV": {
+            "type": "string",
+            "default": "0.1em"
+        },
+        "textShadowBlur": {
+            "type": "string",
+            "default": "0.1em"
+        },
+        "textShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "fieldBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFocusBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFocusTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                   "top": null,
+                    "right": null,
+                    "bottom": null,
+                    "left": null
+                },
+                "padding": {
+                    "top": null,
+                    "right": null,
+                    "bottom": null,
+                    "left": null
+                }
+            }
+        },
+        "fieldsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "fieldsTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsFontSize": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsFontWeight": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsLetterSpacing": {
+            "type": "string",
+            "default": "px"
+        },
+        "fieldsLineHeight": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsTextShadowType": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldsTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "fieldsTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "fieldsTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "fieldsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterCountDistanceTop": {
+            "type": "number",
+            "default": 0
+        },
+        "filterCountUnit": {
+            "type": "string",
+            "default": "px"
+        },
+        "filterCountFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "filterCountTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "filterCountTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "filterCountFontSize": {
+            "type": "string",
+            "default": ""
+        },
+        "filterCountFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "filterCountLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "filterCountLineHeight": {
+            "type": "string",
+            "default": ""
+        },
+        "filterCountTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterCountTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterCountTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterCountTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "filterCountTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "rangeAppearance": {
+            "type": "string",
+            "default": "flat"
+        },
+        "rangePrimaryColor": {
+            "type": "string",
+            "default": "#2ea3f2"
+        },
+        "rangeSecondaryColor": {
+            "type": "string",
+            "default": "#efefef"
+        },
+        "radioBackgroundColor": {
+            "type": "string",
+            "default": "#eee"
+        },
+        "radioCheckedBackgroundColor": {
+            "type": "string",
+            "default": "#0770cf"
+        },
+        "inputCheckedTickColor": {
+            "type": "string",
+            "default": ""
+        },
+        "radioIconSize": {
+            "type": "number",
+            "default": 0
+        },
+        "radioIconPositionTop": {
+            "type": "number",
+            "default": 0
+        },
+        "radioIconPositionRight": {
+            "type": "number",
+            "default": 0
+        },
+        "radioFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "radioButtonBorder": {
+            "type": "object",
+            "default": {
+                "width": 0,
+                "style": "solid",
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 0,
+                    "topRight": 0,
+                    "bottomLeft": 0,
+                    "bottomRight": 0
+                }
+            }
+        },
+        "radioCheckedButtonBorder": {
+            "type": "object",
+            "default": {
+                "width": 0,
+                "style": "solid",
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 0,
+                    "topRight": 0,
+                    "bottomLeft": 0,
+                    "bottomRight": 0
+                }
+            }
+        },
+        "radioTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "radioTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "radioFontSize": {
+            "type": "string",
+            "default": ""
+        },
+        "radioFontWeight": {
+            "type": "string",
+            "default": ""
+        },
+        "radioLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "radioLineHeight": {
+            "type": "string",
+            "default": ""
+        },
+        "radioTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "radioTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "radioTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "radioTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "radioTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "radioCheckedFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "radioCheckedTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "radioCheckedTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "radioCheckedFontSize": {
+            "type": "string",
+            "default": ""
+        },
+        "radioCheckedFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "radioCheckedLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "radioCheckedLineHeight": {
+            "type": "string",
+            "default": ""
+        },
+        "radioCheckedTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "radioCheckedTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "radioCheckedTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "radioCheckedTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "radioCheckedTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "swatchStyle": {
+            "type": "string",
+            "default": "circle"
+        },
+        "swatchWidth": {
+            "type": "number",
+            "default": 40
+        },
+        "swatchHeight": {
+            "type": "number",
+            "default": 40
+        },
+        "swatchBackgroundColor": {
+            "type": "string",
+            "default": "#FFFFFF"
+        },
+        "swatchActiveBackgroundColor": {
+            "type": "string",
+            "default": "#FFFFFF"
+        },
+        "swatchBorderColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "swatchActiveBorderColor": {
+            "type": "string",
+            "default": "#00b8ff"
+        },
+        "swatchBorderWidth": {
+            "type": "number",
+            "default": 2
+        },
+        "swatchAlignment": {
+            "type": "string",
+            "default": ""
+        },
+        "ratingBackgroundColor": {
+            "type": "string",
+            "default": "#ccc"
+        },
+        "ratingColor": {
+            "type": "string",
+            "default": "#7EBEC5"
+        },
+        "ratingActiveColor": {
+            "type": "string",
+            "default": "#f9fb41"
+        },
+        "filterTaxonomySubCatIndent": {
+            "type": "number",
+            "default": 20
+        },
+        "filterTaxonomyCatCollapseIconFontSize": {
+            "type": "number",
+            "default": 0
+        },
+        "filterTaxonomyCatCollapseIconColor": {
+            "type": "string",
+            "default": ""
+        },
+        "filterPostsItemSizing": {
+            "type": "object",
+            "default": {
+                "Width": 0,
+                "MaxWidth": 0,
+                "Height": 0,
+                "MinHeight": 0,
+                "MaxHeight": 0,
+                "Align": ""
+            }
+        },
+        "filterPostsItemSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                },
+                "padding": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                }
+            }
+        },
+        "filterPostsItemBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 0,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 0,
+                    "topRight": 0,
+                    "bottomLeft": 0,
+                    "bottomRight": 0
+                }
+            }
+        },
+        "filterPostsItemBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterPostsItemBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterPostsItemBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterPostsItemBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "filterPostsItemBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "filterPostsItemBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterPostsItemBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        }
+    },
+    "usesContext": ["postType"],
+    "parent": ["divi-ajax-filter/filter-posts"],
+    "textdomain": "divi-ajax-filter",
+    "editorScript": "file:./index.js",
+    "editorStyle": "file:./index.css",
+    "style": "file:./style-index.css",
+    "viewScript": "file:./view.js",
+    "render": "file:./render.php"
+}

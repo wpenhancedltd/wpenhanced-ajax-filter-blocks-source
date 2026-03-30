@@ -1,0 +1,32 @@
+.icon-selector-wrapper {
+  margin-top: 10px;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  gap: 10px;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #000000;
+  padding: 5px;
+}
+
+.icon-item {
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-item:hover {
+  background: #f0f0f0;
+}
+
+.icon-item.selected {
+  border-color: #007cba;
+  background-color: #e0f2ff;
+}

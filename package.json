@@ -1,0 +1,25 @@
+{
+  "scripts": {
+    "start": "divi-scripts start",
+    "build": "divi-scripts build",
+    "zip": "divi-scripts build && divi-scripts zip",
+    "eject": "divi-scripts eject",
+    "build:assets": "webpack --mode production",
+    "watch:assets": "webpack --mode development --watch",
+    "start:free": "node dev/dev-switch.js free",
+    "start:pro": "node dev/dev-switch.js pro",
+    "start:divi4": "node dev/dev-switch.js divi-4",
+    "start:divi5": "node dev/dev-switch.js divi-5",
+    "dev:clean": "node -e \"try{require('fs').unlinkSync('.dev/.pro-dev-bootstrap.php')}catch{};try{require('fs').unlinkSync('.dev/pro.heartbeat')}catch{};console.log('DAF dev cleaned');\""
+  },
+  "devDependencies": {
+    "baseline-browser-mapping": "^2.9.14",
+    "css-loader": "^6.8.1",
+    "css-minimizer-webpack-plugin": "^5.0.1",
+    "mini-css-extract-plugin": "^2.7.6",
+    "terser-webpack-plugin": "^5.3.9",
+    "webpack": "^5.89.0",
+    "webpack-cli": "^6.0.1",
+    "webpack-remove-empty-scripts": "^1.1.1"
+  }
+}

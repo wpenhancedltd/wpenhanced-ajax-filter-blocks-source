@@ -1,0 +1,23 @@
+{
+  "name": "wpenhanced-ajax-filter-blocks",
+  "displayName": "WP Enhanced Ajax Filter Blocks",
+  "version": "1.0.1",
+  "description": "WordPress block editor filtering for WPEnhanced Ajax Filter Blocks (free).",
+  "private": true,
+  "main": "build/index.js",
+  "scripts": {
+    "start": "wp-scripts start",
+    "build": "wp-scripts build",
+    "format": "wp-scripts format",
+    "lint:css": "wp-scripts lint-style",
+    "lint:js": "wp-scripts lint-js",
+    "packages-update": "wp-scripts packages-update"
+  },
+  "devDependencies": {
+    "@wordpress/scripts": "^30.27.0"
+  },
+  "dependencies": {
+    "@wordpress/icons": "^10.21.0",
+    "lucide-react": "^0.540.0"
+  }
+}

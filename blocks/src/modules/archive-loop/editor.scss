@@ -1,0 +1,145 @@
+/**
+ * The following styles get applied inside the editor only.
+ *
+ * Replace them with your own styles or remove the file completely.
+ */
+ .components-tab-panel__tabs-item{
+   padding: 0 3px;
+   height: auto;
+   margin-bottom: 10px;
+   color: #a2acc7;
+ }
+ .components-tab-panel__tabs-item.active-tab{
+   color: #326bff;
+   border-bottom: 3px solid #326bff;
+ }
+
+.block-editor-block-inspector .components-flex {
+  height: auto;
+}
+
+.customize-control-title-wrapper{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    margin-top: 16px;
+}
+
+.custom-control-label-wrapper{
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+}
+
+.customize-control-title-wrapper , .reset-button-container{
+  .dashicons-editor-help{
+
+    color:#C5C5C5;
+  }
+  .dashicons-editor-help:hover{
+
+    color:#000000;
+  }
+}
+
+.components-flex 
+{
+  .dashicons.dashicons-editor-help{
+  color:#C5C5C5;
+}
+.dashicons.dashicons-editor-help:hover{
+  color:#000000;
+}
+}
+ 
+ .custom-tab-header {
+  display: flex;
+  border-bottom: 1px solid #ddd;
+  gap: 8px;
+
+  button {
+    background: none;
+    border: none;
+    font-weight: 600;
+    color: #1e1e1e;
+    padding: 17px;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+
+    &.active {
+      border-color: #007cba;
+      color: #007cba;
+    }
+
+    &:hover {
+      color: #007cba;
+    }
+  }
+}
+.post-content_cont {
+  .star-rating{
+     font-size: .857em;
+    display: block;
+    margin: 0 0 .5em;
+    float: none;
+    overflow: hidden;
+    position: relative;
+    height: 1em;
+    line-height: 1;
+    width: 5.4em;
+    font-family: WooCommerce;
+    &::before {
+      color: #cfc8d8;
+    content: "sssss";
+    float: left;
+    font-family: WooCommerce;
+    top: 0;
+    left: 0;
+    position: absolute;
+}
+span {
+    overflow: hidden;
+    float: left;
+    top: 0;
+    left: 0;
+    position: absolute;
+    padding-top: 1.5em;
+    &::before {
+    content: "SSSSS";
+    top: 0;
+    position: absolute;
+    left: 0;
+}
+}
+  }
+}
+
+:where(body:not(.woocommerce-block-theme-has-button-styles)):where(:not(.edit-post-visual-editor)) .woocommerce a.button {
+    font-size: 20px;
+    font-weight: 500;
+    padding: .3em 1em;
+    line-height: 1.7em;
+    background-color: transparent;
+    background-size: cover;
+    background-position: 50%;
+    background-repeat: no-repeat;
+    border: 2px solid;
+    border-radius: 3px;
+    -webkit-transition-duration: .2s;
+    transition-duration: .2s;
+    -webkit-transition-property: color, border-color, box-shadow, transform !important;
+    transition-property: color, border-color, box-shadow, transform !important;
+    margin: 15px 0;
+}
+
+:where(body:not(.woocommerce-block-theme-has-button-styles)):where(:not(.edit-post-visual-editor)) .woocommerce a.button:hover {
+    border: 2px solid #000;
+    padding: .3em 2em .3em .7em;
+    background-color: transparent;
+    text-decoration: none;
+    background-image: none;
+    color: #111111;
+    display: inline-flex;
+    align-items: center;
+}

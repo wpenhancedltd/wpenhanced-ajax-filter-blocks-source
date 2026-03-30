@@ -1,0 +1,95 @@
+/**
+ * The following styles get applied inside the editor only.
+ *
+ * Replace them with your own styles or remove the file completely.
+ */
+.et_pb_module_inner .et_pb_contact_select {
+    color: #999;
+    background: #eee !important;
+    padding: 16px 20px 16px 16px;
+    font-size: 14px;
+    -webkit-box-sizing: border-box;
+    box-sizing: border-box;
+    width: 100%;
+    border: 0;
+    -moz-appearance: none;
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 0;
+    margin-bottom: 16px;
+	max-width: 100%;
+	appearance: none;
+}
+
+.block-editor-block-inspector .components-flex {
+  height: auto;
+}
+
+.et_pb_module_inner .et_pb_button {
+    font-size: 20px;
+    font-weight: 500;
+    padding: .3em 1em;
+    line-height: 1.7em;
+    background-color: transparent;
+    background-size: cover;
+    background-position: 50%;
+    background-repeat: no-repeat;
+    border: 2px solid;
+    border-radius: 3px;
+    -webkit-transition-duration: .2s;
+    transition-duration: .2s;
+    -webkit-transition-property: all!important;
+    transition-property: all!important;
+}
+a.et_pb_button {
+	text-decoration: none;	
+}
+a.et_pb_button:hover {
+    text-decoration: none;
+}
+
+/* Reset button styles */
+.reset-button-container .components-button svg{
+  fill: white !important;
+  width: 20px;
+}
+
+/* Apply mobile and tablet styles inside the editor */
+@media (max-width: 767px) {
+    .toggle_mobile #divi_filter.show-filter{
+        display: block;
+        margin-left: 10px;
+    }
+
+    .toggle_mobile .et_pb_button {
+        font-size: 20px;
+        font-weight: 500;
+        padding: .3em 1em;
+        line-height: 1.7em !important;
+        background-color: transparent;
+        background-size: cover;
+        background-position: 50%;
+        background-repeat: no-repeat;
+        border: 2px solid;
+        border-radius: 3px;
+        -webkit-transition-duration: .2s;
+        transition-duration: .2s;
+        -webkit-transition-property: all !important;
+        transition-property: all !important;
+    }
+
+     
+    .divi-filer-toggle-mob .et_pb_contact_field_options_title::after {
+        font-family: sans-serif !important;
+        content: "˅"; 
+        font-size: 17px;
+        position: absolute;
+        top: 50%;
+        right: 0;
+        transform: translateY(-50%);
+    }
+
+}
+
+
+

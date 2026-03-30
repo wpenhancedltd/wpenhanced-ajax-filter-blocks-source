@@ -1,0 +1,23 @@
+[
+    {
+        "id": "archive-loop-module",
+        "name": "Add an Archive Loop Module",
+        "description": "Add an archive loop module to a page or Theme Builder layout.",
+        "status": "Incomplete",
+        "href": "https://docs.diviengine.com/divi-ajax-filter/how-to-set-up-ajax-filters/add-filter-archive-loop"
+    },
+    {
+        "id": "filter-post-module",
+        "name": "Add a Filter Post Module",
+        "description": "Add a filter post module to a page or Theme Builder layout alongside your archive loop module to filter posts your posts.",
+        "status": "Incomplete",
+        "href": "https://docs.diviengine.com/divi-ajax-filter/how-to-set-up-ajax-filters/add-filter-archive-loop"
+    },
+    {
+        "id": "loop-layout",
+        "name": "Create a Loop Layout",
+        "description": "Create a loop layout using the archive loop module.",
+        "status": "Incomplete",
+        "href": "https://docs.diviengine.com/divi-ajax-filter/how-to-set-up-ajax-filters/custom-loop-layout"
+    }
+]

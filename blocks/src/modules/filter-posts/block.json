@@ -1,0 +1,1592 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "divi-ajax-filter/filter-posts",
+    "version": "0.1.0",
+    "title": "Filter Posts",
+    "category": "ajax-filter",
+    "description": "A block to filter posts using AJAX.",
+    "icon": "filter",
+    "attributes": {
+        "blockSelectorId": {
+            "type": "string",
+            "default": ""
+        },
+        "postType": {
+            "type": "string",
+            "default": "post"
+        },
+        "updateType": {
+            "type": "string",
+            "default": "update_button"
+        },
+        "resetText": {
+            "type": "string",
+            "default": "Reset"
+        },
+        "buttonText": {
+            "type": "string",
+            "default": "Search"
+        },
+        "inlineButtons": {
+            "type": "boolean",
+            "default": false
+        },
+        "updateCount": {
+            "type": "string",
+            "default": "on"
+        },
+        "initiallyLoadedPosts": {
+            "type": "string",
+            "default": "off"
+        },
+        "synchronize": {
+            "type": "boolean",
+            "default": true
+        },
+        "location": {
+            "type": "string",
+            "default": "side"
+        },
+        "columns": {
+            "type": "string",
+            "default": "auto"
+        },
+        "columnsTablet": {
+            "type": "string",
+            "default": "auto"
+        },
+        "columnsMobile": {
+            "type": "string",
+            "default": "1"
+        },
+        "columnMinWidth": {
+            "type": "number",
+            "default": 0
+        },
+        "columnGap": {
+            "type": "number",
+            "default": 20
+        },
+        "appearance": {
+            "type": "string",
+            "default": "normal"
+        },
+        "toggleStartState": {
+            "type": "string",
+            "default": "first_open"
+        },
+        "toggleSlideElementID": {
+            "type": "string",
+            "default": "slide-filter"
+        },
+        "toggleSlideCloseText": {
+            "type": "string",
+            "default": "Hide Filter"
+        },
+        "hideReset": {
+            "type": "boolean",
+            "default": false
+        },
+        "alignReset": {
+            "type": "string",
+            "default": "none"
+        },
+        "showResetOnUpdate": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterParamContainer": {
+            "type": "string",
+            "default": ""
+        },
+        "scroll": {
+            "type": "boolean",
+            "default": false
+        },
+        "scrollDevice": {
+            "type": "string",
+            "default": "all"
+        },
+        "scrollSection": {
+            "type": "string",
+            "default": "main-archive-loop"
+        },
+        "scrollFineTune": {
+            "type": "string",
+            "default": "0px"
+        },
+        "toggle": {
+            "type": "boolean",
+            "default": false
+        },
+        "toggleStyle": {
+            "type": "string",
+            "default": "button"
+        },
+        "toggleAutoClose": {
+            "type": "boolean",
+            "default": false
+        },
+        "toggleText": {
+            "type": "string",
+            "default": "Show Filter"
+        },
+        "toggleCloseText": {
+            "type": "string",
+            "default": "Hide Filter"
+        },
+        "toggleIndividualItems": {
+            "type": "boolean",
+            "default": false
+        },
+        "toggleStickyPosition": {
+            "type": "string",
+            "default": "left"
+        },
+        "isEditing": {
+            "type": "boolean",
+            "default": false
+        },
+        "backgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "backgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "gradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "gradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "gradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "backgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "backgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "adminLabel": {
+            "type": "string",
+            "default": "Filter Posts Label"
+        },
+        "textAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "textShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "textShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "textShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "textShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "textShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterItemTop": {
+            "type": "number",
+            "default": 10
+        },
+        "itemBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "labelPaddingTop": {
+            "type": "number",
+            "default": 0
+        },
+        "itemPaddingTop": {
+            "type": "number",
+            "default": 0
+        },
+        "itemPaddingRight": {
+            "type": "number",
+            "default": 0
+        },
+        "itemPaddingBottom": {
+            "type": "number",
+            "default": 0
+        },
+        "itemPaddingLeft": {
+            "type": "number",
+            "default": 0
+        },
+        "itemSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                },
+                "padding": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                }
+            }
+        },
+        "filterToggleIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronUp",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M17.5 11.6L12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "filterToggleCloseIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronDown",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M6.5 12.4L12 8l5.5 4.4-.9 1.2L12 10l-4.5 3.6-1-1.2z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "toggleDropdownPaddingTop": {
+            "type": "number",
+            "default": 0
+        },
+        "toggleDropdownPaddingRight": {
+            "type": "number",
+            "default": 0
+        },
+        "toggleDropdownPaddingBottom": {
+            "type": "number",
+            "default": 0
+        },
+        "toggleDropdownPaddingLeft": {
+            "type": "number",
+            "default": 0
+        },
+        "toggleDropdownSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                },
+                "padding": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                }
+            }
+        },
+        "itemFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "itemFontTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "itemFontTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "itemFontSize": {
+            "type": "string",
+            "default": "14px"
+        },
+        "itemFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "itemFontLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "itemFontLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "itemFontTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "itemFontTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemFontTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemFontTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "itemFontTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "itemBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "itemBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "itemBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "itemBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "itemBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "itemTextFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "itemTextFontTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "itemTextFontTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "itemTextFontSize": {
+            "type": "string",
+            "default": "14px"
+        },
+        "itemTextFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "itemTextFontLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "itemTextFontLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "itemTextFontTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "itemTextFontTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemTextFontTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "itemTextFontTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "itemTextFontTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "FilterHeadingTextFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "FilterHeadingTextFontTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "FilterHeadingTextFontTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "FilterHeadingTextFontSize": {
+            "type": "string",
+            "default": "20px"
+        },
+        "FilterHeadingTextFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "FilterHeadingTextFontLetterSpacing": {
+            "type": "string",
+            "default": ""
+        },
+        "FilterHeadingTextFontLineHeight": {
+            "type": "string",
+            "default": ""
+        },
+        "FilterHeadingTextFontTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "FilterHeadingTextFontTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "FilterHeadingTextFontTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "FilterHeadingTextFontTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "FilterHeadingTextFontTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "fieldBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFocusBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFocusTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": null,
+                    "right": null,
+                    "bottom": null,
+                    "left": null
+                },
+                "padding": {
+                    "top": null,
+                    "right": null,
+                    "bottom": null,
+                    "left": null
+                }
+            }
+        },
+        "fieldFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "fieldFontTextAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFontTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "fieldFontSize": {
+            "type": "string",
+            "default": "14px"
+        },
+        "fieldFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "fieldFontLetterSpacing": {
+            "type": "string",
+            "default": "px"
+        },
+        "fieldFontLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "fieldFontTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "fieldFontTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "fieldFontTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "fieldFontTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "fieldFontTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "allButtonsVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "allButtonsBackgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "allButtonsBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "allButtonsGradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "allButtonsGradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "allButtonsGradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "allButtonsBackgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "allButtonsBackgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "allButtonsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 2,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 3,
+                    "topRight": 3,
+                    "bottomLeft": 3,
+                    "bottomRight": 3
+                }
+            }
+        },
+        "allButtonsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "allButtonsTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "allButtonsTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "allButtonsFontSize": {
+            "type": "string",
+            "default": "20px"
+        },
+        "allButtonsFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "allButtonsLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "allButtonsLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "allButtonsTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "allButtonsTextShadowH": {
+            "type": "string",
+            "default": "0.08em"
+        },
+        "allButtonsTextShadowV": {
+            "type": "string",
+            "default": "0.08em"
+        },
+        "allButtonsTextShadowBlur": {
+            "type": "string",
+            "default": "0em"
+        },
+        "allButtonsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "allButtonsIconVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "allButtonsIcon": {
+            "type": "object",
+            "default": {}
+        },
+        "allButtonsIconColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "allButtonsIconPlacement": {
+            "type": "string",
+            "default": "right"
+        },
+        "allButtonsIconShowOnHover": {
+            "type": "boolean",
+            "default": true
+        },
+        "allButtonsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 5,
+                    "right": 5,
+                    "bottom": 5,
+                    "left": 5
+                },
+                "padding": {
+                    "top": 5,
+                    "right": 16,
+                    "bottom": 5,
+                    "left": 16
+                }
+            }
+        },
+        "allButtonsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "allButtonsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "allButtonsBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "allButtonsBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "allButtonsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "allButtonsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "allButtonsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "allButtonsAlign": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "searchButtonsBackgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "searchButtonsBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsGradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "searchButtonsGradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "searchButtonsGradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "searchButtonsBackgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsBackgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 2,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 3,
+                    "topRight": 3,
+                    "bottomLeft": 3,
+                    "bottomRight": 3
+                }
+            }
+        },
+        "searchButtonsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "searchButtonsTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "searchButtonsTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsFontSize": {
+            "type": "string",
+            "default": "20px"
+        },
+        "searchButtonsFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "searchButtonsLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "searchButtonsLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "searchButtonsTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "searchButtonsTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "searchButtonsTextShadowV": {
+            "type": "string",
+            "default": "0.1em"
+        },
+        "searchButtonsTextShadowBlur": {
+            "type": "string",
+            "default": "0.1em"
+        },
+        "searchButtonsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "searchButtonsIconVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "searchButtonsIcon": {
+            "type": "object",
+            "default": {}
+        },
+        "searchButtonsIconColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "searchButtonsIconPlacement": {
+            "type": "string",
+            "default": ""
+        },
+        "searchButtonsIconShowOnHover": {
+            "type": "boolean",
+            "default": true
+        },
+        "searchButtonsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                },
+                "padding": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                }
+            }
+        },
+        "searchButtonsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "searchButtonsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "searchButtonsBoxShadowV": {
+            "type": "string",
+            "default": "2em"
+        },
+        "searchButtonsBoxShadowBlur": {
+            "type": "string",
+            "default": "18px"
+        },
+        "searchButtonsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "searchButtonsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "searchButtonsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "searchButtonsAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "resetButtonsVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "resetButtonsBackgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "resetButtonsBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "resetButtonsGradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "resetButtonsGradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "resetButtonsGradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "resetButtonsBackgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "resetButtonsBackgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "resetButtonsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 2,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 3,
+                    "topRight": 3,
+                    "bottomLeft": 3,
+                    "bottomRight": 3
+                }
+            }
+        },
+        "resetButtonsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "resetButtonsTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "resetButtonsTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "resetButtonsFontSize": {
+            "type": "string",
+            "default": "20px"
+        },
+        "resetButtonsFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "resetButtonsLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "resetButtonsLineHeight": {
+            "type": "string",
+            "default": "1.7px"
+        },
+        "resetButtonsTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "resetButtonsTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "resetButtonsTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "resetButtonsTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "resetButtonsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "resetButtonsIconVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "resetButtonsIcon": {
+            "type": "object",
+            "default": {}
+        },
+        "resetButtonsIconColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "resetButtonsIconPlacement": {
+            "type": "string",
+            "default": ""
+        },
+        "resetButtonsIconShowOnHover": {
+            "type": "boolean",
+            "default": true
+        },
+        "resetButtonsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 5,
+                    "right": 5,
+                    "bottom": 5,
+                    "left": 5
+                },
+                "padding": {
+                    "top": 5,
+                    "right": 16,
+                    "bottom": 5,
+                    "left": 16
+                }
+            }
+        },
+        "resetButtonsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "resetButtonsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "resetButtonsBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "resetButtonsBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "resetButtonsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "resetButtonsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "resetButtonsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "resetButtonsAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "filterParamButtonsVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterParamButtonsBackgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "filterParamButtonsBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "filterParamButtonsGradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "filterParamButtonsGradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "filterParamButtonsGradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "filterParamButtonsBackgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "filterParamButtonsBackgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "filterParamButtonsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 2,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 3,
+                    "topRight": 3,
+                    "bottomLeft": 3,
+                    "bottomRight": 3
+                }
+            }
+        },
+        "filterParamButtonsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "filterParamButtonsTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "filterParamButtonsTextColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterParamButtonsFontSize": {
+            "type": "string",
+            "default": "20px"
+        },
+        "filterParamButtonsFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "filterParamButtonsLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "filterParamButtonsLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "filterParamButtonsTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterParamButtonsTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterParamButtonsTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterParamButtonsTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "filterParamButtonsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterParamButtonsIconVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterParamButtonsIcon": {
+            "type": "object",
+            "default": {
+                "name": "closeSmall",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M12 13.06l3.712 3.713 1.061-1.06L13.061 12l3.712-3.712-1.06-1.06L12 10.938 8.288 7.227l-1.061 1.06L10.939 12l-3.712 3.712 1.06 1.061L12 13.061z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "filterParamButtonsIconColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterParamButtonsIconPlacement": {
+            "type": "string",
+            "default": ""
+        },
+        "filterParamButtonsIconShowOnHover": {
+            "type": "boolean",
+            "default": false
+        },
+        "filterParamButtonsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 5,
+                    "right": 5,
+                    "bottom": 5,
+                    "left": 5
+                },
+                "padding": {
+                    "top": 5,
+                    "right": 16,
+                    "bottom": 5,
+                    "left": 16
+                }
+            }
+        },
+        "filterParamButtonsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterParamButtonsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterParamButtonsBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterParamButtonsBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "filterParamButtonsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "filterParamButtonsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterParamButtonsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "filterParamButtonsAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "mobileButtonsVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "mobileButtonsBackgroundType": {
+            "type": "string",
+            "default": "color"
+        },
+        "mobileButtonsBackgroundColor": {
+            "type": "string",
+            "default": ""
+        },
+        "mobileButtonsGradientPrimary": {
+            "type": "string",
+            "default": "#00f"
+        },
+        "mobileButtonsGradientSecondary": {
+            "type": "string",
+            "default": "#0f0"
+        },
+        "mobileButtonsGradientType": {
+            "type": "string",
+            "default": "radial"
+        },
+        "mobileButtonsBackgroundImage": {
+            "type": "string",
+            "default": ""
+        },
+        "mobileButtonsBackgroundVideo": {
+            "type": "string",
+            "default": ""
+        },
+        "mobileButtonsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 2,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 3,
+                    "topRight": 3,
+                    "bottomLeft": 3,
+                    "bottomRight": 3
+                }
+            }
+        },
+        "mobileButtonsFontStyles": {
+            "type": "object",
+            "default": {
+                "uppercase": false,
+                "italic": false,
+                "underline": false,
+                "capitalize": false,
+                "strikethrough": false
+            }
+        },
+        "mobileButtonsTextAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "mobileButtonsTextColor": {
+            "type": "string",
+            "default": ""
+        },
+        "mobileButtonsFontSize": {
+            "type": "string",
+            "default": "18px"
+        },
+        "mobileButtonsFontWeight": {
+            "type": "string",
+            "default": "400"
+        },
+        "mobileButtonsLetterSpacing": {
+            "type": "string",
+            "default": "0px"
+        },
+        "mobileButtonsLineHeight": {
+            "type": "string",
+            "default": "1.7em"
+        },
+        "mobileButtonsTextShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "mobileButtonsTextShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "mobileButtonsTextShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "mobileButtonsTextShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "mobileButtonsTextShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "mobileButtonsIconVisibility": {
+            "type": "boolean",
+            "default": false
+        },
+        "mobileButtonsIcon": {
+            "type": "object",
+            "default": {
+                "name": "chevronRight",
+                "svg": {
+                    "type": {
+                        "displayName": "SVG"
+                    },
+                    "key": null,
+                    "ref": null,
+                    "props": {
+                        "xmlns": "http://www.w3.org/2000/svg",
+                        "viewBox": "0 0 24 24",
+                        "children": {
+                            "key": null,
+                            "ref": null,
+                            "props": {
+                                "d": "M10.6 6L9.4 7l4.6 5-4.6 5 1.2 1 5.4-6z"
+                            },
+                            "_owner": null
+                        }
+                    },
+                    "_owner": null
+                }
+            }
+        },
+        "mobileButtonsIconColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "mobileButtonsIconPlacement": {
+            "type": "string",
+            "default": "right"
+        },
+        "mobileButtonsIconShowOnHover": {
+            "type": "boolean",
+            "default": true
+        },
+        "mobileButtonsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 5,
+                    "right": 5,
+                    "bottom": 5,
+                    "left": 5
+                },
+                "padding": {
+                    "top": 5,
+                    "right": 16,
+                    "bottom": 5,
+                    "left": 16
+                }
+            }
+        },
+        "mobileButtonsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "mobileButtonsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "mobileButtonsBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "mobileButtonsBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "mobileButtonsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "mobileButtonsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "mobileButtonsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        },
+        "mobileButtonsAlign": {
+            "type": "string",
+            "default": "left"
+        },
+        "filterPostsSizingGroup": {
+            "type": "object",
+            "default": {
+                "Width": 0,
+                "MaxWidth": 0,
+                "Height": 0,
+                "MinHeight": 0,
+                "MaxHeight": 0,
+                "Align": ""
+            }
+        },
+        "filterPostsSpacing": {
+            "type": "object",
+            "default": {
+                "margin": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                },
+                "padding": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                }
+            }
+        },
+        "filterPostsBorder": {
+            "type": "object",
+            "default": {
+                "style": "solid",
+                "width": 0,
+                "color": "#000000",
+                "side": "all",
+                "radius": {
+                    "topLeft": 0,
+                    "topRight": 0,
+                    "bottomLeft": 0,
+                    "bottomRight": 0
+                }
+            }
+        },
+        "filterPostsBoxShadowType": {
+            "type": "string",
+            "default": "none"
+        },
+        "filterPostsBoxShadowH": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterPostsBoxShadowV": {
+            "type": "string",
+            "default": "0em"
+        },
+        "filterPostsBoxShadowBlur": {
+            "type": "string",
+            "default": "0.3em"
+        },
+        "filterPostsBoxShadowSpread": {
+            "type": "string",
+            "default": "0"
+        },
+        "filterPostsBoxShadowColor": {
+            "type": "string",
+            "default": "#000000"
+        },
+        "filterPostsBoxShadowPosition": {
+            "type": "string",
+            "default": "outerShadow"
+        }
+    },
+    "providesContext": {
+        "postType": "postType"
+    },
+    "supports": {
+        "html": false
+    },
+    "textdomain": "divi-ajax-filter",
+    "editorScript": "file:./index.js",
+    "editorStyle": "file:./index.css",
+    "style": "file:./style-index.css",
+    "viewScript": "file:./view.js",
+    "render": "file:./render.php"
+}

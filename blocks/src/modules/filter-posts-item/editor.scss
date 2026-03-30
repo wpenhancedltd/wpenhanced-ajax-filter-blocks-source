@@ -1,0 +1,26 @@
+/**
+ * The following styles get applied inside the editor only.
+ *
+ * Replace them with your own styles or remove the file completely.
+ */
+
+.wp-block-create-block-divi-ajax-filter {
+	border: 1px dotted #f00;
+}
+
+.select2-container--default .select2-results__option[aria-selected=true] {
+    background-color: #ddd;
+}
+.select2-container--default .select2-results__option--highlighted[aria-selected] {
+	background-color: #5897fb;
+    color: white;
+}
+
+/* Prevent click but still allow drag on handle */
+.irs-handle, .irs-from {
+  pointer-events: none; /* keep dragging possible */
+}
+
+.block-editor-block-inspector .components-flex {
+  height: auto;
+}
