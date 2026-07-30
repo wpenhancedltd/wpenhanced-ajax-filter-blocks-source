@@ -109,8 +109,10 @@ export default function Edit({ attributes, setAttributes, clientId, name }) {
     useEffect(() => {
         if ((filter === 'productprice' || filter === 'productweight') && filterType !== 'number_range') {
             setAttributes({ filterType: 'number_range' });
+        } else if (filter === 'published_date' && filterType !== 'date_range') {
+            setAttributes({ filterType: 'date_range' });
         }
-    }, [filter]);
+    }, [filter, filterType, setAttributes]);
 
     useEffect(() => {
         if (typeof diviFilter === 'undefined' || !containerRef?.current) {

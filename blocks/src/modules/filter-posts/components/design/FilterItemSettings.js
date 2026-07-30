@@ -309,7 +309,7 @@ export default function FilterItemSettings({ attributes, setAttributes }) {
             />
 
             {applyFilters(
-                'daf_fp_appearance_toggle_item_icon_design_settings',
+                'divi_ajax_filter_fp_appearance_toggle_item_icon_design_settings',
                 null,
                 {
                     appearance,

@@ -118,7 +118,7 @@ export default function ExtraSettingsPanel({
                                 </span>
                                 <div>
                                     {applyFilters(
-                                        'daf_upgrade_to_pro_control',
+                                        'divi_ajax_filter_upgrade_to_pro_control',
                                         <UpgradeToPro
                                             title={__(
                                                 'Link to External URL',
@@ -144,7 +144,7 @@ export default function ExtraSettingsPanel({
                         </FlexItem>
                         <FlexItem style={{ maxWidth: '32px' }}>
                             {applyFilters(
-                                'daf_al_link_whole_grid_external_control',
+                                'divi_ajax_filter_al_link_whole_grid_external_control',
                                 <ToggleControl
                                     checked={linkWholeGridExternal}
                                     onChange={onChangeToggleControl(
@@ -160,7 +160,7 @@ export default function ExtraSettingsPanel({
 
                     {linkWholeGridExternal &&
                         applyFilters(
-                            'daf_al_link_whole_grid_external_acf_control',
+                            'divi_ajax_filter_al_link_whole_grid_external_acf_control',
                             null,
                             { renderSelect, externalACF, setAttributes }
                         )}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { mergeSettingsWithSchemaDefaults } from './merge-settings-defaults';
 
 const REST_BASE = (typeof window !== 'undefined' && window.diviEngineApiSettings?.restUrl)
   ? window.diviEngineApiSettings.restUrl.replace(/\/?$/, '/')
@@ -48,7 +49,7 @@ export function useSettingsResource({ slug, defaults = {} }) {
       try {
         const server = await load();
         if (!alive) return;
-        setInitialValues({ ...defaults, ...(server || {}) });
+        setInitialValues(mergeSettingsWithSchemaDefaults(defaults, server || {}));
       } catch (e) {
         console.error(e);
         setInitialValues(defaults);

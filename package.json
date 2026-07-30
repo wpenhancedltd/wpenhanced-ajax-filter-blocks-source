@@ -5,12 +5,16 @@
     "zip": "divi-scripts build && divi-scripts zip",
     "eject": "divi-scripts eject",
     "build:assets": "webpack --mode production",
+    "build:filter": "webpack --config webpack.filter-only.config.js --mode production",
     "watch:assets": "webpack --mode development --watch",
     "start:free": "node dev/dev-switch.js free",
     "start:pro": "node dev/dev-switch.js pro",
     "start:divi4": "node dev/dev-switch.js divi-4",
     "start:divi5": "node dev/dev-switch.js divi-5",
-    "dev:clean": "node -e \"try{require('fs').unlinkSync('.dev/.pro-dev-bootstrap.php')}catch{};try{require('fs').unlinkSync('.dev/pro.heartbeat')}catch{};console.log('DAF dev cleaned');\""
+    "dev:clean": "node -e \"try{require('fs').unlinkSync('.dev/.pro-dev-bootstrap.php')}catch{};try{require('fs').unlinkSync('.dev/pro.heartbeat')}catch{};console.log('DAF dev cleaned');\"",
+    "make-pot:divi": "bash scripts/make-pot.sh . divi-ajax-filter $(node -p \"require('./divi/package.json').version\")",
+    "make-pot:blocks": "bash scripts/make-pot.sh . blocks-ajax-filter $(node -p \"require('./blocks/package.json').version\")",
+    "make-pot:blocks-pro": "bash scripts/make-pot.sh . blocks-ajax-filter-pro $(node -p \"require('./blocks-pro/package.json').version\")"
   },
   "devDependencies": {
     "baseline-browser-mapping": "^2.9.14",

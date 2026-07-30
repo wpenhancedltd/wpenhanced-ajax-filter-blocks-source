@@ -26,6 +26,7 @@ export default function ContentSetting({ clientId, attributes, setAttributes, on
         search: { label: __("Search", "divi-ajax-filter") },
         taxonomy: { label: __("Taxonomy", "divi-ajax-filter") },
         custom_meta: { label: __("Custom Meta", "divi-ajax-filter") },
+        published_date: { label: __("Published Date", "divi-ajax-filter") },
         posttypes: { label: __("Post Types", "divi-ajax-filter") },
         loading: { label: __("Loading More...", "divi-ajax-filter") },
     };

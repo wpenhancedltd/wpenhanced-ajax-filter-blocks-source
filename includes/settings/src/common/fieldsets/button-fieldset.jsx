@@ -1,6 +1,6 @@
 // common/fieldsets/button-fieldset.jsx
 import React, { useState } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { Button } from '@/common/components/button'
 import { HelpModal } from '@/common/components/help-modal'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
@@ -73,8 +73,7 @@ export function ButtonFieldset({
   if (url && !action) {
     return (
       <Field hidden={showIf && !visible} aria-hidden={showIf && !visible}>
-        {label && <Label>{label}<HelpModal label={label} help={help} /></Label>}
-        {description && <Description>{description}</Description>}
+        {label && <Label>{label}<HelpModal label={label} help={help} description={description} /></Label>}
         <Button
           as="a"
           href={url}
@@ -93,8 +92,7 @@ export function ButtonFieldset({
   // Otherwise, render an actionable button
   return (
     <Field hidden={showIf && !visible} aria-hidden={showIf && !visible}>
-      {label && <Label>{label}<HelpModal label={label} help={help} /></Label>}
-      {description && <Description>{description}</Description>}
+      {label && <Label>{label}<HelpModal label={label} help={help} description={description} /></Label>}
       <Button
         type="button"
         onClick={action ? handleAction : buttonProps.onClick}

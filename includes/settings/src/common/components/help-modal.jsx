@@ -1,18 +1,29 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react'
 import { CircleHelp } from 'lucide-react'
+
+/** Tooltip/modal copy: explicit `help`, else field `description`. */
+export function resolveFieldHelp(help, description) {
+  if (help != null && String(help).trim() !== '') {
+    return help
+  }
+  if (description != null && String(description).trim() !== '') {
+    return description
+  }
+  return undefined
+}
 
 export function HelpModal({
   label,
   help,
+  description,
   iconClassName = "size-4",
   buttonClassName = "",
-  buttonTop = 5,
   ...props
 }) {
   const [open, setOpen] = useState(false)
-  const buttonTopValue = useMemo(() => (typeof buttonTop === 'number' ? `${buttonTop}px` : String(buttonTop)), [buttonTop])
-  if (!help) return null
+  const resolvedHelp = resolveFieldHelp(help, description)
+  if (!resolvedHelp) return null
 
   return (
     <>
@@ -20,9 +31,8 @@ export function HelpModal({
         type="button"
         aria-label="Show help"
         onClick={() => setOpen(true)}
-        style={{ top: buttonTopValue }}
-        className={`absolute right-[-25px] inline-flex items-center justify-center rounded-full p-1 text-gray-400 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${buttonClassName}`}
-        tabIndex={0}
+        className={`absolute top-1/2 right-[-25px] -translate-y-1/2 inline-flex items-center justify-center rounded-full p-1 text-gray-400 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${buttonClassName}`}
+        tabIndex={-1}
       >
         <CircleHelp className={iconClassName} />
       </button>
@@ -46,7 +56,7 @@ export function HelpModal({
                     {label}
                   </DialogTitle>
                   <div className="mt-2">
-                    <div className="text-sm text-gray-500" dangerouslySetInnerHTML={{ __html: help }} />
+                    <div className="text-sm text-gray-500" dangerouslySetInnerHTML={{ __html: resolvedHelp }} />
                   </div>
                 </div>
               </div>

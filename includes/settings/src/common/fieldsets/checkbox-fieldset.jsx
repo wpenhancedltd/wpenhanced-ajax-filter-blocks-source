@@ -1,6 +1,6 @@
 // common/fieldsets/checkbox-fieldset.jsx
 import React, { useEffect, useMemo, useRef } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
@@ -263,11 +263,10 @@ export function CheckboxFieldset({
         {label && (
           <Label>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
       </div>
-      {description && <Description>{description}</Description>}
 
       {type === 'button'
         ? renderButtonGrid()

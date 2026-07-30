@@ -4,7 +4,7 @@
 // ============================================================================
 
 // Import shared filter UI components
-import { initAllFilterUI } from './common/filter-ui.js';
+import { initAllFilterUI, applyCollapsibleInitialState } from './common/filter-ui.js';
 
 // Initialize debug buffer for Loop Builder if not exists
 if (typeof window.dafLoopDebugBuffer === 'undefined') {
@@ -23,9 +23,9 @@ var loopLog = (function() {
   
   var isDebugEnabled = function() {
     return !!(window.DE_DAF_DEBUG || 
-              (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
+              (typeof localStorage !== 'undefined' && localStorage.getItem('divi_ajax_filter_debug') === '1') ||
               (typeof window.dafDebug !== 'undefined' && window.dafDebug) ||
-              (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
+              (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('divi_ajax_filter_debug=1') !== -1));
   };
   
   return function(level, category, ...args) {
@@ -67,17 +67,30 @@ var loopLog = (function() {
   };
 })();
 
-// Simple debug console log - only logs if debug is enabled
-var debugLog = function(...args) {
-  var isDebugEnabled = !!(window.DE_DAF_DEBUG || 
-    (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
-    (typeof window.dafDebug !== 'undefined' && window.dafDebug) ||
-    (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
-  
-  if (isDebugEnabled && typeof console !== 'undefined' && console.log) {
-    console.log.apply(console, args);
+/**
+ * Classic Ajax Filter archive module marks the main grid with these classes (see divi-filter.js).
+ * When present, Loop Builder filter integration must not run — divi-filter.js owns `.main-loop` updates.
+ */
+function shouldSkipLoopBuilderFilterForLegacyMainArchive() {
+  if (typeof document === 'undefined') {
+    return false;
   }
-};
+  return !!document.querySelector(
+    '.divi-filter-archive-loop.main-loop, .de_ajax_filter_archive_loop.main-loop'
+  );
+}
+
+/** True when this page's product grid is driven by Divi 5 Loop Builder (not legacy Archive Loop). */
+function isLoopBuilderFilterOwner() {
+  if (typeof document === 'undefined') {
+    return false;
+  }
+  if (shouldSkipLoopBuilderFilterForLegacyMainArchive()) {
+    return false;
+  }
+  return !!document.getElementById('de-divi-loop-meta') &&
+    !!document.querySelector('[data-loop-id][data-post-id]');
+}
 
 // ============================================================================
 // DEBUG HELPER FUNCTIONS - Available in browser console
@@ -151,9 +164,9 @@ if (typeof window !== 'undefined') {
     
     // 6. Check debug state
     console.log('\n🐛 DEBUG STATE:');
-    console.log('   localStorage daf_debug:', localStorage.getItem('daf_debug'));
+    console.log('   localStorage divi_ajax_filter_debug:', localStorage.getItem('divi_ajax_filter_debug'));
     console.log('   window.DE_DAF_DEBUG:', window.DE_DAF_DEBUG);
-    console.log('   URL has daf_debug:', window.location.search.indexOf('daf_debug=1') !== -1);
+    console.log('   URL has divi_ajax_filter_debug:', window.location.search.indexOf('divi_ajax_filter_debug=1') !== -1);
     
     console.log('\n========================================');
     console.log('To enable debugging: dafDebugOn()');
@@ -342,38 +355,6 @@ function waitForEl(selector, cb, timeoutMs = 4000) {
 // ============================================================================
 // INITIALIZATION - Page Load Detection
 // ============================================================================
-(function pageLoadDiagnostics() {
-  // Run diagnostics on page load when debug is enabled
-  var isDebugEnabled = !!(window.DE_DAF_DEBUG || 
-    (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
-    (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
-  
-  if (isDebugEnabled) {
-    loopLog('info', 'init', '=== DAF Loop Builder Initializing ===');
-    loopLog('info', 'init', 'URL:', window.location.href);
-    loopLog('info', 'init', 'User Agent:', navigator.userAgent);
-    
-    // Check for multiple loops immediately
-    const allLoopItems = document.querySelectorAll('[data-loop-id][data-post-id]');
-    const uniqueLoopIds = new Set();
-    allLoopItems.forEach(el => uniqueLoopIds.add(el.getAttribute('data-loop-id')));
-    
-    loopLog('info', 'init', 'Initial loop scan:', {
-      totalItems: allLoopItems.length,
-      uniqueLoops: uniqueLoopIds.size,
-      loopIds: Array.from(uniqueLoopIds)
-    });
-    
-    if (uniqueLoopIds.size > 1) {
-      loopLog('warn', 'init', '⚠️ MULTIPLE LOOPS DETECTED! Currently only 1 loop per page is supported.');
-    }
-    
-    if (uniqueLoopIds.size === 0) {
-      loopLog('warn', 'init', 'No loop items found yet - will wait for DOM');
-    }
-  }
-})();
-
 /**
  * Format a YYYYMMDD - YYYYMMDD date range string for display (e.g. "18 Feb 2026 - 25 Feb 2026").
  * Returns the original string if it doesn't match the expected format.
@@ -505,23 +486,300 @@ function showRangeFiltersImmediately() {
   applyDateRangeDisplayFormatting(filterRoot);
 }
 
-// Run immediately when DOM is ready, and also when filter module appears
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', showRangeFiltersImmediately);
-} else {
-  showRangeFiltersImmediately();
+// Defer until DOM is parsed so we can detect classic main archive grid and skip entirely (divi-filter.js path).
+function bootLoopBuilderFilterIntegration() {
+  if (shouldSkipLoopBuilderFilterForLegacyMainArchive()) {
+    return;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', showRangeFiltersImmediately);
+  } else {
+    showRangeFiltersImmediately();
+  }
+
+  let filterObserverTimer = null;
+  const filterObserver = new MutationObserver(() => {
+    if (filterObserverTimer) clearTimeout(filterObserverTimer);
+    filterObserverTimer = setTimeout(function () {
+      filterObserverTimer = null;
+      showRangeFiltersImmediately();
+    }, 150);
+  });
+  filterObserver.observe(document.body, { childList: true, subtree: true });
+
+  waitForEl('#de-divi-loop-meta', () => {
+    loopLog('state', 'init', 'Found #de-divi-loop-meta, waiting for loop items');
+    waitForEl('[data-loop-id][data-post-id]', initDiviAjaxFilter);
+  });
 }
 
-// Also run when filter module is added dynamically (debounced so datepicker opening/closing doesn't trigger repeatedly)
-let filterObserverTimer = null;
-const filterObserver = new MutationObserver(() => {
-  if (filterObserverTimer) clearTimeout(filterObserverTimer);
-  filterObserverTimer = setTimeout(function () {
-    filterObserverTimer = null;
-    showRangeFiltersImmediately();
-  }, 150);
-});
-filterObserver.observe(document.body, { childList: true, subtree: true });
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootLoopBuilderFilterIntegration);
+} else {
+  bootLoopBuilderFilterIntegration();
+}
+
+/**
+ * Parse #de-divi-loop-meta payload (base64 JSON array of loop metadata).
+ * @returns {Array}
+ */
+function parseDiviLoopsMetaPayload() {
+  const metaEl = document.getElementById('de-divi-loop-meta');
+  if (!metaEl) return [];
+  try {
+    return JSON.parse(atob(metaEl.dataset.diviLoops || '')) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function normalizeQueryPostTypes(postType) {
+  if (postType === null || postType === undefined || postType === '') return [];
+  if (Array.isArray(postType)) return postType.map(String).filter(Boolean);
+  if (typeof postType === 'string') {
+    if (postType.indexOf(',') !== -1) {
+      return postType.split(',').map(s => s.trim()).filter(Boolean);
+    }
+    return postType ? [postType] : [];
+  }
+  return [String(postType)];
+}
+
+function loopMetaPostTypes(loopMeta) {
+  const qa = loopMeta && loopMeta.query_args ? loopMeta.query_args : {};
+  return normalizeQueryPostTypes(qa.post_type);
+}
+
+/**
+ * Section ID from Filter Posts “scroll to” settings (`#divi_filter` data-settings JSON).
+ * When set and the element exists, loop items inside it win over earlier loops (e.g. header menu builder).
+ */
+function resolveScrollToSectionElement(filterRoot) {
+  if (!filterRoot) return null;
+  const raw = filterRoot.getAttribute('data-settings');
+  if (!raw || !String(raw).trim()) return null;
+  try {
+    const settings = JSON.parse(raw);
+    const id = settings && settings.scrollto_section;
+    if (id === undefined || id === null) return null;
+    let cleanId = String(id).trim();
+    if (!cleanId) return null;
+    if (cleanId.charAt(0) === '#') {
+      cleanId = cleanId.slice(1);
+    }
+    const el = document.getElementById(cleanId);
+    return el || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Loop IDs whose server meta says `query_type` is `menus` (nav menu loops — never use as Woo/product filter target when other loops exist). */
+function getMenuQueryLoopIdsFromMeta() {
+  const loops = parseDiviLoopsMetaPayload();
+  const ids = new Set();
+  for (let i = 0; i < loops.length; i++) {
+    const L = loops[i];
+    const qa = L.query_args || {};
+    const qt = String(qa.query_type || L.query_type || '').toLowerCase();
+    if (qt === 'menus' && L.loop_id) {
+      ids.add(String(L.loop_id));
+    }
+  }
+  return ids;
+}
+
+/**
+ * True when a loop item sits under Divi Theme Builder global header/footer chrome (classes like *_tb_header / *_tb_footer).
+ * Body content uses *_tb_body — we do not treat that as chrome so the main template loop still matches.
+ */
+function isLoopInDiviTbHeaderOrFooter(el) {
+  if (!el) return false;
+  let n = el;
+  while (n && n !== document.documentElement) {
+    if (n.classList && n.classList.length) {
+      for (let i = 0; i < n.classList.length; i++) {
+        const c = n.classList[i];
+        if (c.indexOf('_tb_header') !== -1 || c.indexOf('_tb_footer') !== -1) {
+          return true;
+        }
+      }
+    }
+    n = n.parentElement;
+  }
+  return false;
+}
+
+/** Prefer loops in the main page content column (Divi / WP typical wrappers). */
+function isLoopInPrimaryContentRegion(el) {
+  if (!el) return false;
+  return !!el.closest(
+    '#et-main-area, #main[role="main"], main#main, #primary, .et_main_content_container, .et-l--body'
+  );
+}
+
+/**
+ * Pick which Archive Loop / loop item this filter module drives when several exist.
+ * Order: explicit selector → scroll-to section ID → Archive Loop markers → single main-loop → post-type match → first non-menu loop → first in DOM.
+ * @param {Element|null} filterRoot - `.divi_filter_module` / `#divi_filter`
+ * @returns {{ firstItem: Element|null, loopId: string, resolution: string }}
+ */
+/** First loop item inside scope, or scope itself when it is a loop item. */
+function findLoopItemInScope(scope) {
+  if (!scope || !scope.nodeType) {
+    return null;
+  }
+  if (scope.matches && scope.matches('[data-loop-id][data-post-id]')) {
+    return scope;
+  }
+  return scope.querySelector('[data-loop-id][data-post-id]');
+}
+
+function resolveTargetLoopContext(filterRoot) {
+  const items = Array.prototype.slice.call(
+    document.querySelectorAll('[data-loop-id][data-post-id]')
+  );
+
+  if (filterRoot) {
+    const targetSel = filterRoot.getAttribute('data-target-loop-selector');
+    if (targetSel && String(targetSel).trim()) {
+      try {
+        const scope = document.querySelector(String(targetSel).trim());
+        if (scope) {
+          const inside = findLoopItemInScope(scope);
+          if (inside) {
+            const lid = inside.getAttribute('data-loop-id') || '';
+            return { firstItem: inside, loopId: lid, resolution: 'explicit-selector' };
+          }
+          loopLog('warn', 'init', 'Target loop selector matched an element but no loop items found inside:', targetSel);
+        } else {
+          loopLog('warn', 'init', 'Target loop selector did not match any element:', targetSel);
+        }
+      } catch (eSel) {
+        loopLog('warn', 'init', 'Invalid data-target-loop-selector', eSel);
+      }
+    }
+
+    const scrollScope = resolveScrollToSectionElement(filterRoot);
+    if (scrollScope) {
+      const insideScroll = findLoopItemInScope(scrollScope);
+      if (insideScroll) {
+        const lid = insideScroll.getAttribute('data-loop-id') || '';
+        return { firstItem: insideScroll, loopId: lid, resolution: 'scroll-to-section' };
+      }
+    }
+  }
+
+  // Prefer the grid class emitted by Archive Loop (matches divi-filter.js). D4 layouts may only have the module wrapper.
+  const isInsideArchiveLoopRegion = (el) =>
+    el.closest('.divi-filter-archive-loop') || el.closest('.et_pb_de_mach_archive_loop');
+  const archiveItems = items.filter(isInsideArchiveLoopRegion);
+  if (archiveItems.length > 0) {
+    const archiveIds = new Set(archiveItems.map(el => el.getAttribute('data-loop-id') || ''));
+    archiveIds.delete('');
+    if (archiveIds.size === 1) {
+      const rep = archiveItems[0];
+      const lid = rep.getAttribute('data-loop-id') || '';
+      return { firstItem: rep, loopId: lid, resolution: 'archive-loop-module' };
+    }
+    const archiveMain = archiveItems.filter(el => el.closest('.main-loop'));
+    if (archiveMain.length > 0) {
+      const amIds = new Set(archiveMain.map(el => el.getAttribute('data-loop-id') || ''));
+      amIds.delete('');
+      if (amIds.size === 1) {
+        const rep = archiveMain[0];
+        const lid = rep.getAttribute('data-loop-id') || '';
+        return { firstItem: rep, loopId: lid, resolution: 'archive-loop-main-loop' };
+      }
+    }
+    const firstArc = archiveItems[0];
+    return {
+      firstItem: firstArc,
+      loopId: firstArc.getAttribute('data-loop-id') || '',
+      resolution: 'archive-loop-first'
+    };
+  }
+
+  const mainLoopItems = items.filter(el => el.closest('.main-loop'));
+  if (mainLoopItems.length > 0) {
+    const mainIds = new Set(mainLoopItems.map(el => el.getAttribute('data-loop-id') || ''));
+    mainIds.delete('');
+    if (mainIds.size === 1) {
+      const rep = mainLoopItems[0];
+      const lid = rep.getAttribute('data-loop-id') || '';
+      return { firstItem: rep, loopId: lid, resolution: 'main-loop' };
+    }
+  }
+
+  if (filterRoot) {
+    const filterPt = filterRoot.getAttribute('data-filter-post-type');
+    if (filterPt && String(filterPt).trim()) {
+      const wanted = String(filterPt).trim();
+      const loops = parseDiviLoopsMetaPayload();
+      const matchingIds = [];
+      for (let j = 0; j < loops.length; j++) {
+        const L = loops[j];
+        const pts = loopMetaPostTypes(L);
+        if (pts.indexOf(wanted) !== -1) {
+          matchingIds.push(L.loop_id || '');
+        }
+      }
+      const uniq = [...new Set(matchingIds.filter(Boolean))];
+      if (uniq.length === 1) {
+        const idMeta = uniq[0];
+        for (let k = 0; k < items.length; k++) {
+          if (items[k].getAttribute('data-loop-id') === idMeta) {
+            return { firstItem: items[k], loopId: idMeta, resolution: 'post-type-match' };
+          }
+        }
+      }
+    }
+  }
+
+  if (items.length > 0) {
+    const menuLoopIds = getMenuQueryLoopIdsFromMeta();
+    if (menuLoopIds.size > 0) {
+      const nonMenu = items.filter((it) => {
+        const lid = it.getAttribute('data-loop-id') || '';
+        return lid && !menuLoopIds.has(lid);
+      });
+      if (nonMenu.length > 0) {
+        const nonTb = nonMenu.filter((it) => !isLoopInDiviTbHeaderOrFooter(it));
+        if (nonTb.length > 0) {
+          const pick = nonTb[0];
+          const lid = pick.getAttribute('data-loop-id') || '';
+          return {
+            firstItem: pick,
+            loopId: lid,
+            resolution: nonTb.length < nonMenu.length ? 'first-non-menu-outside-tb' : 'first-non-menu-loop'
+          };
+        }
+        const primaryPick = nonMenu.find((it) => isLoopInPrimaryContentRegion(it));
+        if (primaryPick) {
+          return {
+            firstItem: primaryPick,
+            loopId: primaryPick.getAttribute('data-loop-id') || '',
+            resolution: 'first-non-menu-primary'
+          };
+        }
+        const pick = nonMenu[0];
+        return {
+          firstItem: pick,
+          loopId: pick.getAttribute('data-loop-id') || '',
+          resolution: 'first-non-menu-loop'
+        };
+      }
+    }
+    const first = items[0];
+    return {
+      firstItem: first,
+      loopId: first.getAttribute('data-loop-id') || '',
+      resolution: 'first-in-dom'
+    };
+  }
+  return { firstItem: null, loopId: '', resolution: 'none' };
+}
 
 /**
  * Hide or show a filter item (and its wrapper) for "hide when empty" behavior.
@@ -552,19 +810,133 @@ function setFilterItemHidden(parentItem, hidden) {
   }
 }
 
-waitForEl('#de-divi-loop-meta', () => {
-  loopLog('state', 'init', 'Found #de-divi-loop-meta, waiting for loop items');
-  waitForEl('[data-loop-id][data-post-id]', initDiviAjaxFilter);
-});
+let loopGetCountInFlight = false;
+let loopLastApplyTotalCount = null;
+
+function isFilterCountEmpty(countValue) {
+  return countValue === 0 || countValue === '0' || parseInt(countValue, 10) === 0;
+}
+
+function loopFilterFacetsNeedCountRecovery() {
+  if (typeof window.dafFilterFacetsNeedCountRecovery === 'function') {
+    return window.dafFilterFacetsNeedCountRecovery();
+  }
+
+  const filterRoot = document.querySelector('#divi_filter');
+  if (!filterRoot) {
+    return false;
+  }
+
+  const hiddenModules = filterRoot.querySelectorAll('.et_pb_de_mach_search_posts_item.hide_module_for_empty');
+  for (const item of hiddenModules) {
+    if (item.classList.contains('conditional_hide')) {
+      continue;
+    }
+    if (item.offsetParent === null || window.getComputedStyle(item).display === 'none') {
+      return true;
+    }
+  }
+
+  const selects = filterRoot.querySelectorAll('.et_pb_contact_field[data-filter-count="on"] select');
+  for (const select of selects) {
+    const options = Array.from(select.querySelectorAll('option')).filter((opt) => {
+      const val = opt.value;
+      return val !== '' && val !== 'all';
+    });
+    if (!options.length) {
+      continue;
+    }
+    const enabledCount = options.filter((opt) => !opt.disabled && opt.style.display !== 'none').length;
+    if (enabledCount === 0) {
+      return true;
+    }
+  }
+
+  const optionLists = filterRoot.querySelectorAll('.et_pb_contact_field_options_list[data-filter-count="on"]');
+  for (const list of optionLists) {
+    const radios = Array.from(list.querySelectorAll('span.et_pb_contact_field_radio')).filter((radio) => {
+      const val = radio.querySelector('label.radio-label')?.getAttribute('data-value');
+      return val !== '' && val !== 'all' && typeof val !== 'undefined';
+    });
+    if (!radios.length) {
+      continue;
+    }
+    const visibleNonEmpty = radios.filter((radio) => !radio.classList.contains('empty') && radio.style.display !== 'none').length;
+    if (visibleNonEmpty === 0 && radios.some((radio) => radio.classList.contains('empty') || radio.classList.contains('daf-empty-hidden'))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function buildFilterCountQueryParamsFromUrl(options = {}) {
+  if (options.isInitialLoad === true || options.forceBaselineCounts === true) {
+    return {};
+  }
+
+  const queryParams = {};
+  const params = new URLSearchParams(window.location.search);
+  for (const [key, value] of params.entries()) {
+    queryParams[key] = value;
+  }
+  return queryParams;
+}
+
+function resolveFilterCountResponseKey(filterName, parentItem) {
+  if (!filterName) {
+    return filterName;
+  }
+  const useDuplicateCount = parentItem?.classList.contains('duplication_filter_count');
+  return useDuplicateCount ? filterName : ('nondup_' + filterName);
+}
+
+function applyEmptyFilterOptionState(element, isEmpty, showEmpty, isInitialLoad, hideEmptyOnLoad, applyHide) {
+  if (!element) {
+    return;
+  }
+
+  if (isEmpty) {
+    if (isInitialLoad && hideEmptyOnLoad) {
+      element.classList.add('empty');
+      if (applyHide) {
+        element.classList.add('daf-empty-hidden');
+        // Beat inline_checkboxes display:inline-block !important.
+        element.style.setProperty('display', 'none', 'important');
+      }
+      return;
+    }
+
+    if (showEmpty !== 'on') {
+      element.classList.add('empty');
+      element.classList.remove('daf-empty-hidden');
+      if (applyHide) {
+        element.style.setProperty('display', 'none', 'important');
+      }
+    } else {
+      element.style.removeProperty('display');
+      element.classList.remove('empty', 'daf-empty-hidden');
+    }
+    return;
+  }
+
+  element.style.removeProperty('display');
+  element.classList.remove('empty', 'daf-empty-hidden');
+}
 
 async function show_filter_counts(options = {}) {
+  if (shouldSkipLoopBuilderFilterForLegacyMainArchive()) {
+    return;
+  }
   const filterRoot = document.querySelector('.divi_filter_module');
   if (!filterRoot) {
     return;
   }
 
   const countself = filterRoot.getAttribute('data-countself') || 'on';
-  if (countself === 'none' && options.isInitialLoad === false) {
+  const forceBaselineCounts = options.forceBaselineCounts === true;
+  const forceCountRefresh = options.forceCountRefresh === true;
+  if (countself === 'none' && options.isInitialLoad === false && !forceBaselineCounts && !forceCountRefresh) {
     return;
   }
 
@@ -573,11 +945,12 @@ async function show_filter_counts(options = {}) {
     return;
   }
 
-  const firstItem = document.querySelector('[data-loop-id][data-post-id]');
+  const loopContext = resolveTargetLoopContext(filterRoot);
+  const firstItem = loopContext.firstItem;
   if (!firstItem) {
     return;
   }
-  const loopId = firstItem.getAttribute('data-loop-id');
+  const loopId = loopContext.loopId || firstItem.getAttribute('data-loop-id');
 
   let loopMeta;
   try {
@@ -602,24 +975,10 @@ async function show_filter_counts(options = {}) {
   const filter_parents = [];
   const filter_taxonomy_categorizing = {};
 
-  loopLog('debug', 'filter-counts', `=== show_filter_counts START ===`);
-  loopLog('debug', 'filter-counts', `Filter root found:`, {
-    found: !!filterRoot,
-    id: filterRoot?.id || 'none',
-    classes: filterRoot?.className || 'none'
-  });
-
   filterRoot.querySelectorAll('.search_filter_cont').forEach((cont, index) => {
     const filterType = cont.querySelector('.et_pb_contact_field')?.getAttribute('data-filtertype');
     const hasRangeSlider = !!cont.querySelector('.js-range-slider');
     let filter_option = '';
-
-    loopLog('debug', 'filter-counts', `Scanning filter container [${index}]:`, {
-      filterType: filterType || 'not found',
-      hasRangeSlider: hasRangeSlider,
-      containerId: cont.id || 'none',
-      dataType: cont.getAttribute('data-type') || 'not set'
-    });
 
     if (filterType === 'radio') {
       const optionList = cont.querySelector('.et_pb_contact_field_options_list');
@@ -658,13 +1017,47 @@ async function show_filter_counts(options = {}) {
     return;
   }
 
+  if (loopGetCountInFlight) {
+    return;
+  }
+  loopGetCountInFlight = true;
+
+  const dafDebugForCount = !!(
+    window.DE_DAF_DEBUG ||
+    (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
+    (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1)
+  );
+
+  const queryParams = buildFilterCountQueryParamsFromUrl(options);
+  const isInitialLoad = options.isInitialLoad === true;
+  const countNonce =
+    (window.DE_DAF && DE_DAF.nonce) ||
+    (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.nonce) ||
+    (typeof filter_ajax_object !== 'undefined' && filter_ajax_object.security) ||
+    '';
+
   const payload = {
     query: JSON.stringify(queryArgsForCounts),
     filters: filter_count_options.join(','),
     filter_types: filter_types.join(','),
     filter_parents: filter_parents.join(','),
-    filter_taxonomy_categorizing: filter_taxonomy_categorizing
+    filter_taxonomy_categorizing: filter_taxonomy_categorizing,
+    debug: dafDebugForCount ? 1 : 0,
+    daf_debug: dafDebugForCount ? 1 : 0,
+    count_self: countself,
+    queryParams: queryParams
   };
+
+  if (countNonce) {
+    payload.nonce = countNonce;
+    payload.get_count_nonce = countNonce;
+  }
+  if (typeof filter_ajax_object !== 'undefined' && filter_ajax_object.security) {
+    payload.security = filter_ajax_object.security;
+  }
+  if (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.wholesale_role) {
+    payload.wholesale_role = d5_filter_ajax_object.wholesale_role;
+  }
 
   const apiRoot = (window.DE_DAF && DE_DAF.apiRoot) ||
                   (window.wpApiSettings && wpApiSettings.root) || '/wp-json/';
@@ -675,7 +1068,7 @@ async function show_filter_counts(options = {}) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-WP-Nonce': (window.DE_DAF && DE_DAF.nonce) || ''
+        'X-WP-Nonce': countNonce
       },
       body: JSON.stringify(payload)
     });
@@ -687,24 +1080,18 @@ async function show_filter_counts(options = {}) {
     const data = await response.json();
 
     filterRoot.querySelectorAll('.search_filter_cont').forEach((searchFilter, index) => {
-      const hideModuleForEmpty = searchFilter.closest('.et_pb_de_mach_search_posts_item')?.classList.contains('hide_module_for_empty');
+      const parentItem = searchFilter.closest('.et_pb_de_mach_search_posts_item');
+      const hideModuleForEmpty = parentItem?.classList.contains('hide_module_for_empty');
+      const hideEmptyOnLoad = parentItem?.classList.contains('hide_empty_on_load');
+      const originShowCount = !parentItem?.classList.contains('hide_show_count');
       const filterType = searchFilter.querySelector('.et_pb_contact_field')?.getAttribute('data-filtertype');
       const hasRangeSlider = !!searchFilter.querySelector('.js-range-slider');
-      
-      loopLog('debug', 'filter-counts', `Processing filter container [${index}]:`, {
-        filterType: filterType || 'not found',
-        hasRangeSlider: hasRangeSlider,
-        hideModuleForEmpty: hideModuleForEmpty,
-        containerClasses: searchFilter.className,
-        parentItemClasses: searchFilter.closest('.et_pb_de_mach_search_posts_item')?.className || 'not found',
-        parentItemDisplay: searchFilter.closest('.et_pb_de_mach_search_posts_item')?.style.display || 'not set',
-        hasHideThis: searchFilter.closest('.et_pb_de_mach_search_posts_item')?.classList.contains('hide_this') || false
-      });
 
       if (searchFilter.querySelector('.et_pb_contact_field[data-filtertype="radio"]')) {
         const optionList = searchFilter.querySelector('.et_pb_contact_field_options_list');
         if (optionList?.getAttribute('data-filter-count') === 'on') {
-          const filterOption = optionList.getAttribute('data-filter-name');
+          const filterName = optionList.getAttribute('data-filter-name');
+          const filterOption = resolveFilterCountResponseKey(filterName, parentItem);
           const showEmpty = optionList.getAttribute('data-show-empty');
 
           optionList.querySelectorAll('span.et_pb_contact_field_radio').forEach(radio => {
@@ -713,20 +1100,33 @@ async function show_filter_counts(options = {}) {
 
             if (optionVal && optionVal !== '' && optionVal !== 'all') {
               if (data[filterOption] && typeof data[filterOption][optionVal] !== 'undefined') {
-                if (data[filterOption][optionVal] === 0) {
-                  if (showEmpty !== 'on') {
-                    radio.style.display = 'none';
-                    radio.classList.add('empty');
+                const countValue = data[filterOption][optionVal];
+                applyEmptyFilterOptionState(
+                  radio,
+                  isFilterCountEmpty(countValue),
+                  showEmpty,
+                  isInitialLoad,
+                  hideEmptyOnLoad,
+                  true
+                );
+
+                if (originShowCount) {
+                  const countEl = radio.querySelector('span.radio-count');
+                  if (countEl) {
+                    countEl.textContent = countValue;
+                  } else {
+                    radio.insertAdjacentHTML('beforeend', '<span class="radio-count">' + countValue + '</span>');
                   }
-                } else {
-                  radio.style.display = '';
-                  radio.classList.remove('empty');
                 }
               } else {
-                if (showEmpty !== 'on') {
-                  radio.style.display = 'none';
-                  radio.classList.add('empty');
-                }
+                applyEmptyFilterOptionState(
+                  radio,
+                  true,
+                  showEmpty,
+                  isInitialLoad,
+                  hideEmptyOnLoad,
+                  true
+                );
               }
             }
           });
@@ -736,16 +1136,17 @@ async function show_filter_counts(options = {}) {
             const onlyAllLeft = nonEmpty.length === 1 && nonEmpty[0].querySelector('label')?.getAttribute('data-value') === 'all';
             const noOptionsLeft = nonEmpty.length === 0;
             if (noOptionsLeft || onlyAllLeft) {
-              setFilterItemHidden(searchFilter.closest('.et_pb_de_mach_search_posts_item'), true);
+              setFilterItemHidden(parentItem, true);
             } else {
-              setFilterItemHidden(searchFilter.closest('.et_pb_de_mach_search_posts_item'), false);
+              setFilterItemHidden(parentItem, false);
             }
           }
         }
       }
 
       else if (searchFilter.querySelector('.et_pb_contact_field[data-filtertype="select"]')) {
-        const filterOption = searchFilter.querySelector('.et_pb_contact_field')?.getAttribute('data-filter-name');
+        const filterName = searchFilter.querySelector('.et_pb_contact_field')?.getAttribute('data-filter-name');
+        const filterOption = resolveFilterCountResponseKey(filterName, parentItem);
         const showEmpty = searchFilter.querySelector('.et_pb_contact_field')?.getAttribute('data-show-empty');
         const selectElement = searchFilter.querySelector('select');
         const select2Enabled = selectElement?.classList.contains('select2-hidden-accessible');
@@ -756,7 +1157,8 @@ async function show_filter_counts(options = {}) {
 
             if (optionVal !== '') {
               if (data[filterOption] && typeof data[filterOption][optionVal] !== 'undefined') {
-                if (data[filterOption][optionVal] === 0) {
+                const countValue = data[filterOption][optionVal];
+                if (isFilterCountEmpty(countValue)) {
                   if (showEmpty !== 'on') {
                     if (select2Enabled) {
                       option.disabled = true;
@@ -768,13 +1170,11 @@ async function show_filter_counts(options = {}) {
                   option.style.display = '';
                   option.disabled = false;
                 }
-              } else {
-                if (showEmpty !== 'on') {
-                  if (select2Enabled) {
-                    option.disabled = true;
-                  } else {
-                    option.style.display = 'none';
-                  }
+              } else if (showEmpty !== 'on') {
+                if (select2Enabled) {
+                  option.disabled = true;
+                } else {
+                  option.style.display = 'none';
                 }
               }
             }
@@ -792,7 +1192,6 @@ async function show_filter_counts(options = {}) {
               }
             });
 
-            const parentItem = searchFilter.closest('.et_pb_de_mach_search_posts_item');
             if (parentItem) {
               setFilterItemHidden(parentItem, !nonEmptyExists);
             }
@@ -804,48 +1203,37 @@ async function show_filter_counts(options = {}) {
       // Range filters don't have discrete options to count, so they should always be shown
       else if (searchFilter.querySelector('.et_pb_contact_field[data-filtertype="range"]') || 
                searchFilter.querySelector('.js-range-slider')) {
-        loopLog('debug', 'filter-counts', `Range filter detected:`, {
-          filterContainer: searchFilter.className,
-          hasRangeField: !!searchFilter.querySelector('.et_pb_contact_field[data-filtertype="range"]'),
-          hasRangeSlider: !!searchFilter.querySelector('.js-range-slider'),
-          hideModuleForEmpty: hideModuleForEmpty,
-          parentItem: searchFilter.closest('.et_pb_de_mach_search_posts_item')?.className || 'not found',
-          currentDisplay: searchFilter.closest('.et_pb_de_mach_search_posts_item')?.style.display || 'not set'
-        });
-        
         // Range filters should always be visible - they don't have discrete options to count
         // Ensure the filter module is visible even if hide_module_for_empty is enabled
         const parentItem = searchFilter.closest('.et_pb_de_mach_search_posts_item');
         if (parentItem) {
-          if (hideModuleForEmpty) {
-            loopLog('debug', 'filter-counts', `Removing display:none from range filter (hide_module_for_empty enabled)`);
-            parentItem.style.removeProperty('display');
-            parentItem.classList.remove('hide_this');
-          } else {
-            loopLog('debug', 'filter-counts', `Range filter - hide_module_for_empty not enabled, ensuring visible`);
-            parentItem.style.removeProperty('display');
-            parentItem.classList.remove('hide_this');
-          }
-          loopLog('debug', 'filter-counts', `Range filter display after fix:`, {
-            display: parentItem.style.display || 'not set',
-            hasHideThis: parentItem.classList.contains('hide_this'),
-            computedDisplay: window.getComputedStyle(parentItem).display
-          });
+          parentItem.style.removeProperty('display');
+          parentItem.classList.remove('hide_this');
         } else {
           loopLog('warn', 'filter-counts', `Range filter parent item not found!`);
         }
       }
     });
 
+    if (window.jQuery) {
+      applyCollapsibleInitialState(filterRoot);
+    }
+
   } catch (error) {
     console.error('DE-DAF: filter count error', error);
+  } finally {
+    loopGetCountInFlight = false;
   }
 }
 
 
 function initDiviAjaxFilter() {
+  if (shouldSkipLoopBuilderFilterForLegacyMainArchive()) {
+    return;
+  }
+
   loopLog('state', 'init', '=== initDiviAjaxFilter START ===');
-  
+
   // -------------------------------------------------------------------------
   // STEP 1: Find filter module
   // -------------------------------------------------------------------------
@@ -909,22 +1297,12 @@ function initDiviAjaxFilter() {
 
   // Ensure range filters are visible immediately (don't wait for async show_filter_counts)
   // Run this synchronously before any async operations
-  filterRoot.querySelectorAll('.search_filter_cont').forEach((cont, idx) => {
+  filterRoot.querySelectorAll('.search_filter_cont').forEach((cont) => {
     const filterType = cont.querySelector('.et_pb_contact_field')?.getAttribute('data-filtertype');
     const hasRangeSlider = !!cont.querySelector('.js-range-slider');
     const parentItem = cont.closest('.et_pb_de_mach_search_posts_item');
     
     if (filterType === 'range' || hasRangeSlider) {
-      loopLog('debug', 'init', `Range filter found [${idx}] BEFORE show_filter_counts:`, {
-        filterType: filterType,
-        hasRangeSlider: hasRangeSlider,
-        parentItemClasses: parentItem?.className || 'not found',
-        parentItemDisplay: parentItem?.style.display || 'not set',
-        hasHideThis: parentItem?.classList.contains('hide_this') || false,
-        hasHideModuleForEmpty: parentItem?.classList.contains('hide_module_for_empty') || false,
-        computedDisplay: parentItem ? window.getComputedStyle(parentItem).display : 'N/A'
-      });
-      
       // Make range filters visible immediately - they don't need to wait for count API
       // Use !important via setProperty to override any CSS
       if (parentItem) {
@@ -933,30 +1311,11 @@ function initDiviAjaxFilter() {
         // Also ensure visibility is set
         parentItem.style.setProperty('visibility', 'visible', 'important');
         parentItem.style.setProperty('opacity', '1', 'important');
-        loopLog('debug', 'init', `Range filter [${idx}] made visible immediately with !important`);
       }
     }
   });
 
   show_filter_counts({ isInitialLoad: true });
-
-  // Debug: Check range filters after show_filter_counts
-  filterRoot.querySelectorAll('.search_filter_cont').forEach((cont, idx) => {
-    const filterType = cont.querySelector('.et_pb_contact_field')?.getAttribute('data-filtertype');
-    const hasRangeSlider = !!cont.querySelector('.js-range-slider');
-    const parentItem = cont.closest('.et_pb_de_mach_search_posts_item');
-    
-    if (filterType === 'range' || hasRangeSlider) {
-      loopLog('debug', 'init', `Range filter found [${idx}] AFTER show_filter_counts:`, {
-        filterType: filterType,
-        hasRangeSlider: hasRangeSlider,
-        parentItemClasses: parentItem?.className || 'not found',
-        parentItemDisplay: parentItem?.style.display || 'not set',
-        hasHideThis: parentItem?.classList.contains('hide_this') || false,
-        computedDisplay: parentItem ? window.getComputedStyle(parentItem).display : 'N/A'
-      });
-    }
-  });
 
   const resetBtn  = filterRoot.querySelector('.reset-filters');
   loopLog('state', 'init', 'Reset button:', resetBtn ? 'Found' : 'Not found');
@@ -977,23 +1336,32 @@ function initDiviAjaxFilter() {
     loopIds: Array.from(uniqueLoopIds)
   });
   
-  if (uniqueLoopIds.size > 1) {
-    loopLog('error', 'init', '⚠️ MULTIPLE LOOPS DETECTED (' + uniqueLoopIds.size + ')');
-    loopLog('error', 'init', 'Loop IDs found:', Array.from(uniqueLoopIds));
-    loopLog('error', 'init', 'DAF Loop Filter only supports 1 loop per page');
-    loopLog('error', 'init', 'Using first loop found, other loops will not be filterable');
-  }
-  
-  const firstItem = document.querySelector('[data-loop-id][data-post-id]');
+  const loopContext = resolveTargetLoopContext(filterRoot);
+  const firstItem = loopContext.firstItem;
   if (!firstItem) {
     loopLog('error', 'init', '❌ No loop item found with [data-loop-id][data-post-id]');
     return;
   }
-  const loopId    = firstItem.getAttribute('data-loop-id');
+  const loopId    = loopContext.loopId || firstItem.getAttribute('data-loop-id');
   const container = firstItem.parentElement;
+
+  if (uniqueLoopIds.size > 1) {
+    const resolvedExplicitly = loopContext.resolution === 'explicit-selector'
+      || loopContext.resolution === 'scroll-to-section'
+      || loopContext.resolution === 'post-type-match';
+    if (resolvedExplicitly) {
+      loopLog('state', 'init', 'Multiple loops on page; target resolved via ' + loopContext.resolution + ':', loopId);
+    } else {
+      loopLog('warn', 'init', 'Multiple loops detected (' + uniqueLoopIds.size + '); using ' + loopContext.resolution + ' → ' + loopId);
+      loopLog('warn', 'init', 'Loop IDs on page:', Array.from(uniqueLoopIds));
+      loopLog('warn', 'init', 'Set Target loop container on Filter Posts (e.g. #mainfilter) to aim at a specific loop');
+    }
+  }
   
   loopLog('state', 'init', '✓ Loop initialized:', { 
-    loopId, 
+    loopId,
+    resolution: loopContext.resolution,
+    targetLoopSelector: filterRoot.getAttribute('data-target-loop-selector') || null,
     containerTag: container?.tagName, 
     containerClass: container?.className,
     itemsInLoop: document.querySelectorAll(`[data-loop-id="${loopId}"]`).length
@@ -1051,6 +1419,249 @@ function initDiviAjaxFilter() {
   }
   const BASE = getBaseConfig(loopId);
 
+  /** Active Order By selection for Loop Builder (Machine OrderBy module). */
+  let loopSortState = {
+    sortorder: '',
+    sortasc: '',
+    sorttype: '',
+  };
+
+  /** Ignore delegated change events while syncing the select from the URL. */
+  let loopOrderBySuppressChange = false;
+
+  /** Fingerprint of the in-flight / last-completed applyFromUI request (filters + sort). */
+  let loopApplyInFlightFingerprint = '';
+  let loopApplyLastFingerprint = '';
+  let loopApplyLastCompletedAt = 0;
+
+  function getLoopOrderBySelect() {
+    if (!window.jQuery) {
+      return window.jQuery?.();
+    }
+    const $ = window.jQuery;
+    const targetSel = filterRoot.getAttribute('data-target-loop-selector');
+    if (targetSel && String(targetSel).trim()) {
+      try {
+        const scope = document.querySelector(String(targetSel).trim());
+        if (scope) {
+          const $inScope = $(scope).find('.dmach-orderby-select').first();
+          if ($inScope.length) {
+            return $inScope;
+          }
+          const $sectionScope = $(scope).closest('.et_pb_section').find('.dmach-orderby-select').first();
+          if ($sectionScope.length) {
+            return $sectionScope;
+          }
+        }
+      } catch (eOrderByScope) {
+        loopLog('warn', 'orderby', 'Invalid target loop selector for OrderBy scope', eOrderByScope);
+      }
+    }
+    const $inFilterSection = $(filterRoot).closest('.et_pb_section').find('.dmach-orderby-select').first();
+    if ($inFilterSection.length) {
+      return $inFilterSection;
+    }
+    return $('.dmach-orderby-select').first();
+  }
+
+  function readOrderBySelectValue($select) {
+    if (!$select || !$select.length) {
+      return null;
+    }
+    const $opt = $select.find(':selected');
+    return {
+      sortorder: String($select.val() || '').trim(),
+      sortasc: String($opt.attr('data-ascdec') || '').trim(),
+      sorttype: String($opt.attr('data-order-type') || '').trim(),
+    };
+  }
+
+  function getLoopSortParams() {
+    // Always read the live select first — Machine OrderBy can trigger applyFromUI before
+    // loopSortState is updated (stale ASC while dropdown already shows DESC).
+    if (window.jQuery) {
+      const $select = getLoopOrderBySelect();
+      const parsed = readOrderBySelectValue($select);
+      if (parsed && parsed.sortorder) {
+        loopSortState = { ...parsed };
+        return parsed;
+      }
+    }
+    if (loopSortState.sortorder) {
+      return { ...loopSortState };
+    }
+    return { sortorder: '', sortasc: '', sorttype: '' };
+  }
+
+  function syncLoopSortStateFromOrderBySelect() {
+    if (!window.jQuery) {
+      return;
+    }
+    const $select = getLoopOrderBySelect();
+    const parsed = readOrderBySelectValue($select);
+    if (parsed && parsed.sortorder) {
+      loopSortState = { ...parsed };
+    }
+  }
+
+  function parseOrderByUrlValue(orderbyParam, sortascParam) {
+    let sortorder = String(orderbyParam || '').trim();
+    let sortasc = String(sortascParam || '').trim().toUpperCase();
+
+    // Match normal Ajax Filter URLs: orderby=field-desc
+    const composite = sortorder.match(/^(.+)-(asc|desc)$/i);
+    if (composite) {
+      sortorder = composite[1];
+      sortasc = composite[2].toUpperCase();
+    }
+
+    return { sortorder, sortasc };
+  }
+
+  function applyLoopSortToUrl(url, sortParams) {
+    if (!url || !sortParams || !sortParams.sortorder) {
+      if (url) {
+        url.searchParams.delete('orderby');
+        url.searchParams.delete('sortasc');
+        url.searchParams.delete('sorttype');
+      }
+      return;
+    }
+
+    // Normal filter only exposes orderby in the URL (e.g. tour_display_name-desc).
+    // sorttype is module config, not user state — keep it in the AJAX request only.
+    const orderbyValue = sortParams.sortasc
+      ? `${sortParams.sortorder}-${String(sortParams.sortasc).toLowerCase()}`
+      : sortParams.sortorder;
+    url.searchParams.set('orderby', orderbyValue);
+    url.searchParams.delete('sortasc');
+    url.searchParams.delete('sorttype');
+    if (!url.searchParams.has('filter')) {
+      url.searchParams.set('filter', 'true');
+    }
+  }
+
+  function initOrderByFromUrl(params) {
+    if (!params || !window.jQuery) {
+      return false;
+    }
+
+    const orderbyFromUrl = params.get('orderby');
+    if (!orderbyFromUrl) {
+      return false;
+    }
+
+    const parsed = parseOrderByUrlValue(orderbyFromUrl, params.get('sortasc'));
+    const sortorderFromUrl = parsed.sortorder;
+    const sortascFromUrl = parsed.sortasc;
+    const $select = getLoopOrderBySelect();
+    if (!$select.length) {
+      return false;
+    }
+
+    let $bestMatch = null;
+    $select.find('option').each(function () {
+      const $opt = window.jQuery(this);
+      if (String($opt.val() || '').trim() !== sortorderFromUrl) {
+        return;
+      }
+      const optAsc = String($opt.attr('data-ascdec') || '').trim().toUpperCase();
+      if (sortascFromUrl && optAsc !== sortascFromUrl) {
+        return;
+      }
+      $bestMatch = $opt;
+      if (sortascFromUrl) {
+        return false;
+      }
+    });
+
+    if (!$bestMatch || !$bestMatch.length) {
+      return false;
+    }
+
+    loopOrderBySuppressChange = true;
+    try {
+      $select.val($bestMatch.val());
+      syncLoopSortStateFromOrderBySelect();
+    } finally {
+      window.setTimeout(function () {
+        loopOrderBySuppressChange = false;
+      }, 0);
+    }
+    return true;
+  }
+
+  function setupLoopBuilderOrderBy() {
+    if (!window.jQuery) {
+      return;
+    }
+    const $ = window.jQuery;
+
+    // Delegated handler: Machine OrderBy inline script calls $select.off('change') which
+    // removes direct bindings; document delegation survives that.
+    $(document)
+      .off('change.dafLoopOrderBy', '.dmach-orderby-select')
+      .on('change.dafLoopOrderBy', '.dmach-orderby-select', function () {
+        if (loopOrderBySuppressChange) {
+          return;
+        }
+        const parsed = readOrderBySelectValue($(this));
+        if (!parsed || !parsed.sortorder) {
+          return;
+        }
+        loopSortState = { ...parsed };
+        loopLog('state', 'orderby', 'OrderBy changed', loopSortState);
+        // Machine OrderBy inline script calls divi_find_filters_to_filter on change.
+      });
+
+    syncLoopSortStateFromOrderBySelect();
+
+    // OrderBy module inline script may run after loop-filter init; re-sync default sort once.
+    window.setTimeout(function () {
+      syncLoopSortStateFromOrderBySelect();
+    }, 0);
+    window.setTimeout(function () {
+      syncLoopSortStateFromOrderBySelect();
+    }, 600);
+  }
+
+  /** Pending manual interaction bind; cleared on each render to avoid double-binding after fast refilters. */
+  let dafLoopInteractionTimeoutId = null;
+
+  /**
+   * Divi 5 loop ScriptData sometimes includes duplicate interaction rows. Binding each row
+   * attaches duplicate listeners so toggleVisibility runs twice and hover appears broken.
+   */
+  function dedupeLoopInteractions(interactions) {
+    if (!Array.isArray(interactions) || interactions.length === 0) {
+      return interactions || [];
+    }
+    if (interactions.length === 1) {
+      return interactions;
+    }
+    const seen = new Set();
+    const out = [];
+    interactions.forEach((interaction) => {
+      if (!interaction || typeof interaction !== 'object') {
+        return;
+      }
+      const id = interaction.id != null ? String(interaction.id) : '';
+      const trg = interaction.trigger != null ? String(interaction.trigger) : '';
+      const eff = interaction.effect != null ? String(interaction.effect) : '';
+      const tClass = interaction.triggerClass != null ? String(interaction.triggerClass) : '';
+      const tgtClass = interaction.target && interaction.target.targetClass != null
+        ? String(interaction.target.targetClass)
+        : '';
+      const key = id + '|' + trg + '|' + eff + '|' + tClass + '|' + tgtClass;
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      out.push(interaction);
+    });
+    return out;
+  }
+
   function setLoading(on) {
     if (on) {
       container.classList.add('daf-loading');
@@ -1098,7 +1709,59 @@ function initDiviAjaxFilter() {
    */
   function getActiveFilters() {
     const filters = [];
-    const processedNames = new Set(); // Track processed filter names to avoid duplicates
+    // Index by filter name so multiple Filter Items sharing the same taxonomy/ACF
+    // field (e.g. Type of Travel + Suppliers both on vimeo-tag) can be merged.
+    const filterIndexByName = new Map();
+    // Process each checkbox/radio options list once (not every input inside it).
+    const processedOptionLists = new WeakSet();
+    const processedSelects = new WeakSet();
+
+    /**
+     * Upsert a filter value. Same-name groups from separate Filter Items are
+     * merged with "|" (AND across groups), matching classic DAF behaviour.
+     * Within a group, "," = OR and "|" = AND (from data-filter-condition).
+     */
+    function upsertFilter(name, type, val) {
+      if (!name || val === '' || val == null) {
+        return;
+      }
+      const nextVal = String(val);
+      if (filterIndexByName.has(name)) {
+        const idx = filterIndexByName.get(name);
+        const existing = filters[idx];
+        const existingParts = String(existing.val).split('|').filter(Boolean);
+        const newParts = nextVal.split('|').filter(Boolean);
+        const merged = [];
+        existingParts.concat(newParts).forEach((part) => {
+          if (part && merged.indexOf(part) === -1) {
+            merged.push(part);
+          }
+        });
+        existing.val = merged.join('|');
+        // Prefer taxonomy/meta when merging mixed control types for the same name.
+        if (type === 'taxonomy' || type === 'meta') {
+          existing.type = type;
+        }
+        loopLog('state', 'filters', `  ✓ Merged filter: ${name}=${existing.val} (type: ${existing.type})`);
+        return;
+      }
+      filters.push({ name, type, val: nextVal });
+      filterIndexByName.set(name, filters.length - 1);
+      loopLog('state', 'filters', `  ✓ Added filter: ${name}=${nextVal} (type: ${type})`);
+    }
+
+    function getFilterCondition(cont) {
+      if (!cont) {
+        return 'or';
+      }
+      return (cont.dataset.filterCondition || cont.getAttribute('data-filter-condition') || 'or').toLowerCase();
+    }
+
+    function joinMultiValues(vals, cont) {
+      const joinChar = getFilterCondition(cont) === 'and' ? '|' : ',';
+      return vals.join(joinChar);
+    }
+
     loopLog('state', 'filters', '=== getActiveFilters START ===');
     
     // Get ALL filter modules on the page, not just the first one
@@ -1134,13 +1797,6 @@ function initDiviAjaxFilter() {
         return;
       }
       
-      // Skip if we've already processed a filter with this name from another module
-      // This prevents duplicates when multiple filter modules have the same filters
-      if (processedNames.has(name)) {
-        loopLog('state', 'filters', `[${index}] Skipped "${name}" - already processed from another module`);
-        return;
-      }
-      
       // Special logging for customer-related filters
       if (name.toLowerCase().includes('customer')) {
         loopLog('state', 'filters', `[CUSTOMER FILTER DETECTED] "${name}":`, {
@@ -1171,30 +1827,49 @@ function initDiviAjaxFilter() {
         currentValue: el.value || ''
       });
 
-      // CHECKBOX MULTI
+      // CHECKBOX MULTI — collect per options list, then merge same-name lists with AND
       if (filterType === 'divi-checkboxmulti') {
         const list = el.closest('.et_pb_contact_field_options_list');
-        const checked = list ? list.querySelectorAll('input[type=checkbox]:checked') : [];
+        if (!list || processedOptionLists.has(list)) {
+          return;
+        }
+        processedOptionLists.add(list);
+        const checked = list.querySelectorAll('input[type=checkbox]:checked');
         const vals = Array.from(checked).map(i => i.value).filter(v => v !== '');
-        loopLog('state', 'filters', `  → Checkbox multi: ${checked.length} checked, values:`, vals);
+        loopLog('state', 'filters', `  → Checkbox multi: ${checked.length} checked, values:`, vals, `condition: ${getFilterCondition(cont)}`);
         if (vals.length) {
           // ACF fields use 'meta' type, taxonomy uses 'taxonomy', others use 'checkbox'
           const filterTypeForCheckbox = isACF ? 'meta' : (isTax ? 'taxonomy' : 'checkbox');
-          filters.push({ name, type: filterTypeForCheckbox, val: vals.join(',') });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${vals.join(',')} (type: ${filterTypeForCheckbox})`);
+          upsertFilter(name, filterTypeForCheckbox, joinMultiValues(vals, cont));
         }
         return;
       }
 
-      // RADIO / SELECT (single)
+      // RADIO / SELECT (single or multi)
       if (filterType === 'divi-checkboxsingle' || el.tagName === 'SELECT') {
         let value = '';
         if (el.tagName === 'SELECT') {
-          value = el.value || '';
+          if (processedSelects.has(el)) {
+            return;
+          }
+          processedSelects.add(el);
+          if (el.multiple) {
+            const selected = Array.from(el.selectedOptions || [])
+              .map((opt) => opt.value)
+              .filter((v) => v !== '' && String(v).toLowerCase() !== 'all' && v !== '0');
+            value = selected.length ? joinMultiValues(selected, cont) : '';
+          } else {
+            value = el.value || '';
+          }
           loopLog('state', 'filters', `  → Select: value="${value}"`);
         } else {
           const list = el.closest('.et_pb_contact_field_options_list');
+          if (list && processedOptionLists.has(list)) {
+            return;
+          }
+          if (list) {
+            processedOptionLists.add(list);
+          }
           const r    = list ? list.querySelector('input[type=radio]:checked') : null;
           value = r ? r.value : '';
           loopLog('state', 'filters', `  → Radio: checked=${!!r}, value="${value}"`);
@@ -1203,9 +1878,7 @@ function initDiviAjaxFilter() {
         if (value !== '' && value.toLowerCase() !== 'all' && value !== '0') {
           // ACF fields use 'meta' type, taxonomy uses 'taxonomy', others use 'select'
           const filterTypeForSelect = isACF ? 'meta' : (isTax ? 'taxonomy' : 'select');
-          filters.push({ name, type: filterTypeForSelect, val: value });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${value} (type: ${filterTypeForSelect})`);
+          upsertFilter(name, filterTypeForSelect, value);
         } else {
           loopLog('state', 'filters', `  → Select/Radio at default/unselected, skipping`);
         }
@@ -1235,9 +1908,7 @@ function initDiviAjaxFilter() {
               }
             }
           }
-          filters.push({ name, type: 'range', val: v });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${v}`);
+          upsertFilter(name, 'range', v);
         }
         return;
       }
@@ -1248,9 +1919,7 @@ function initDiviAjaxFilter() {
         if (v) {
           // ACF date fields should use 'meta' type, others use 'date'
           const filterTypeForDate = isACF ? 'meta' : 'date';
-          filters.push({ name, type: filterTypeForDate, val: v });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${v} (type: ${filterTypeForDate})`);
+          upsertFilter(name, filterTypeForDate, v);
         }
         return;
       }
@@ -1259,11 +1928,12 @@ function initDiviAjaxFilter() {
         const v = el.value || '';
         loopLog('state', 'filters', `  → Text search: value="${v}"`);
         if (v) {
-          // ACF text fields should use 'meta' type, others use 'text'
-          const filterTypeForText = isACF ? 'meta' : 'text';
-          filters.push({ name, type: filterTypeForText, val: v });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${v} (type: ${filterTypeForText})`);
+          if (name === 's') {
+            upsertFilter(name, 'textsearch', v);
+          } else {
+            const filterTypeForText = isACF ? 'meta' : 'text';
+            upsertFilter(name, filterTypeForText, v);
+          }
         }
         return;
       }
@@ -1274,9 +1944,7 @@ function initDiviAjaxFilter() {
         if (v) {
           // ACF text fields should use 'meta' type, others use 'text'
           const filterTypeForText = isACF ? 'meta' : 'text';
-          filters.push({ name, type: filterTypeForText, val: v });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter: ${name}=${v} (type: ${filterTypeForText})`);
+          upsertFilter(name, filterTypeForText, v);
         }
         return;
       }
@@ -1287,24 +1955,22 @@ function initDiviAjaxFilter() {
         // Skip default/empty values
         if (v !== '' && v.toLowerCase() !== 'all' && v !== '0') {
           // Try to determine type from context
-          let filterType = 'text';
+          let fallbackType = 'text';
           if (isACF) {
             // ACF fields should use 'meta' type
-            filterType = 'meta';
+            fallbackType = 'meta';
           } else if (isTax) {
-            filterType = 'taxonomy';
+            fallbackType = 'taxonomy';
           } else if (el.tagName === 'SELECT') {
-            filterType = 'select';
+            fallbackType = 'select';
           } else if (el.type === 'checkbox' || el.type === 'radio') {
-            filterType = el.checked ? (isTax ? 'taxonomy' : 'select') : null;
-            if (!filterType) return; // Unchecked checkbox/radio
+            fallbackType = el.checked ? (isTax ? 'taxonomy' : 'select') : null;
+            if (!fallbackType) return; // Unchecked checkbox/radio
           }
           
           loopLog('warn', 'filters', `  ⚠ No specific handler matched for "${name}", using fallback handler`);
-          loopLog('state', 'filters', `  → Fallback: detected type="${filterType}", value="${v}"`);
-          filters.push({ name, type: filterType, val: v });
-          processedNames.add(name);
-          loopLog('state', 'filters', `  ✓ Added filter via fallback: ${name}=${v} (type: ${filterType})`);
+          loopLog('state', 'filters', `  → Fallback: detected type="${fallbackType}", value="${v}"`);
+          upsertFilter(name, fallbackType, v);
         } else {
           loopLog('state', 'filters', `  → Fallback: value is empty/default, skipping`);
         }
@@ -1367,11 +2033,22 @@ function initDiviAjaxFilter() {
         if (baseB64) url.searchParams.set('base', baseB64);
         url.searchParams.set('per_page', String(BASE.perPage));
         url.searchParams.set('filters', JSON.stringify(filters || []));
+
+        const sortParams = getLoopSortParams();
+        if (sortParams.sortorder) {
+          url.searchParams.set('sortorder', sortParams.sortorder);
+        }
+        if (sortParams.sortasc) {
+          url.searchParams.set('sortasc', sortParams.sortasc);
+        }
+        if (sortParams.sorttype) {
+          url.searchParams.set('sorttype', sortParams.sorttype);
+        }
         
         // Add debug param to URL if debugging is enabled
         const isDebugEnabled = !!(window.DE_DAF_DEBUG || 
-          (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
-          (window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
+          (typeof localStorage !== 'undefined' && localStorage.getItem('divi_ajax_filter_debug') === '1') ||
+          (window.location.search && window.location.search.indexOf('divi_ajax_filter_debug=1') !== -1));
         if (isDebugEnabled) {
           url.searchParams.set('debug', '1');
         }
@@ -1453,6 +2130,43 @@ function initDiviAjaxFilter() {
             loopLog('ajax', 'fetch', 'Query args:', json.data._debug['4_final_query_args']);
             loopLog('ajax', 'fetch', 'Query results:', json.data._debug['6_query_results']);
             loopLog('ajax', 'fetch', 'Render summary:', json.data._debug['7_render_summary']);
+            if (json.data._debug['10_first_item_variables']) {
+              loopLog('ajax', 'fetch', 'First item variables:', json.data._debug['10_first_item_variables']);
+            }
+            if (json.data._debug['10_template_after_replace']) {
+              loopLog('ajax', 'fetch', 'Template token status after replace:', json.data._debug['10_template_after_replace']);
+            }
+            if (json.data._debug['11_first_item_unresolved_tokens']) {
+              loopLog('warn', 'fetch', 'Unresolved tokens after render:', json.data._debug['11_first_item_unresolved_tokens']);
+            }
+            if (Array.isArray(json.data._debug['12_render_debug'])) {
+              const dynamicEntries = json.data._debug['12_render_debug']
+                .filter(
+                  entry =>
+                    entry &&
+                    (
+                      entry.step === 'filter_dynamic_data_resolved_value' ||
+                      entry.step === 'process_manual_custom_field_tokens_in_blocks_resolved' ||
+                      entry.step === 'process_manual_custom_field_tokens_meta_found'
+                    )
+                )
+                .slice(0, 40)
+                .map(entry => ({
+                  step: entry.step,
+                  name: entry.name,
+                  type: entry.type,
+                  meta_type: entry.meta_type,
+                  post_id: entry.post_id,
+                  actual_meta_key: entry.actual_meta_key || entry.original_key,
+                  resolved_value_empty: entry.resolved_value_empty,
+                  resolved_value_effectively_empty: entry.resolved_value_effectively_empty,
+                  select_loop_meta_key: entry.select_loop_meta_key,
+                  found_key: entry.found_key
+                }));
+              if (dynamicEntries.length > 0) {
+                loopLog('ajax', 'fetch', 'Dynamic value resolution sample:', dynamicEntries);
+              }
+            }
             if (json.data._debug['7_render_summary']?.render_errors?.length > 0) {
               loopLog('error', 'fetch', '⚠️ RENDER ERRORS (' + json.data._debug['7_render_summary'].render_errors.length + '):');
               json.data._debug['7_render_summary'].render_errors.forEach((err, idx) => {
@@ -1647,9 +2361,14 @@ function initDiviAjaxFilter() {
       }
       
       Array.from(temp.children).forEach((node) => {
+        const postIdStr = String(it.id || 0);
         node.setAttribute('data-loop-id', loopId);
         node.setAttribute('data-loop-index', String(i));
-        node.setAttribute('data-post-id', String(it.id || 0));
+        node.setAttribute('data-post-id', postIdStr);
+        // Divi 5 FE interactions (`et_setup_interaction`) scope targets by `data-loop-item`, not DAF's data-post-id alone.
+        if (!node.getAttribute('data-loop-item')) {
+          node.setAttribute('data-loop-item', `${loopId}__${postIdStr}`);
+        }
         frag.appendChild(node);
       });
     });
@@ -1674,11 +2393,7 @@ function initDiviAjaxFilter() {
     
     // Handle Divi 5 dynamic link data
     // Divi uses JS-based click handlers instead of <a> tags for module links
-    debugLog('%c[DAF] Link data received:', 'color: blue;', linkData?.length || 0, 'items');
-    
     if (linkData && linkData.length > 0) {
-      debugLog('%c[DAF] Processing link data:', 'color: green;', linkData);
-      
       // Merge with existing diviElementLinkData array
       if (!window.diviElementLinkData) {
         window.diviElementLinkData = [];
@@ -1687,7 +2402,6 @@ function initDiviAjaxFilter() {
       // Add new link data (avoid duplicates by class)
       linkData.forEach(item => {
         if (!item.class || !item.url) {
-          debugLog('%c[DAF] Link item missing class or url:', 'color: orange;', item);
           return;
         }
         
@@ -1702,22 +2416,16 @@ function initDiviAjaxFilter() {
         window.diviElementLinkData.push(item);
       });
       
-      debugLog('%c[DAF] Total diviElementLinkData entries:', 'color: green;', window.diviElementLinkData.length);
-      
       // Re-initialize Divi's link click handlers if available
       if (typeof window.et_pb_init_link === 'function') {
-        debugLog('%c[DAF] Calling et_pb_init_link()', 'color: green;');
         window.et_pb_init_link();
       } else {
-        debugLog('%c[DAF] et_pb_init_link not available, manually binding click handlers...', 'color: orange;');
-        
         // Manually bind click handlers for link data
         setTimeout(() => {
           linkData.forEach(item => {
             if (!item.class || !item.url) return;
             
             const elements = container.querySelectorAll(`.${item.class}`);
-            debugLog('%c[DAF] Binding click for', 'color: blue;', item.class, 'found:', elements.length, 'url:', item.url);
             
             elements.forEach(el => {
               // Check if already has link handler
@@ -1739,92 +2447,20 @@ function initDiviAjaxFilter() {
         }, 100);
       }
     } else {
-      debugLog('%c[DAF] No link data received from server', 'color: orange;');
-      
-      // Debug: Check what link data sources exist globally
-      debugLog('%c[DAF] Checking global link data sources:', 'color: blue;', {
-        diviElementLinkData: window.diviElementLinkData?.length || 0,
-        et_link_options_data: window.et_link_options_data?.length || 0,
-        existingLinkData: window.diviElementLinkData || window.et_link_options_data || []
-      });
-      
-      // Log the existing link data to see what's available
-      const existingLinkData = [].concat(window.diviElementLinkData || [], window.et_link_options_data || []);
-      if (existingLinkData.length > 0) {
-        debugLog('%c[DAF] Existing link data (first 3):', 'color: blue;', existingLinkData.slice(0, 3));
-      }
-      
       // Fallback: Check for et_clickable elements in container
-      // These elements have the link module option enabled
       setTimeout(() => {
         const clickableElements = container.querySelectorAll('.et_clickable');
-        debugLog('%c[DAF] Found', 'color: blue;', clickableElements.length, 'et_clickable elements in container');
-        
         if (clickableElements.length > 0) {
-          // Log the clickable elements for debugging
-          clickableElements.forEach((el, i) => {
-            if (i < 3) { // Only log first 3
-              debugLog('%c[DAF] Clickable element', 'color: blue;', i, {
-                classes: el.className.substring(0, 100),
-                hasDataUrl: el.hasAttribute('data-et-link-url'),
-                dataUrl: el.getAttribute('data-et-link-url')
-              });
-            }
-          });
-          
-          // Re-call et_pb_init_link if available to bind handlers to new elements
           if (typeof window.et_pb_init_link === 'function') {
-            debugLog('%c[DAF] Re-initializing link handlers for newly added et_clickable elements', 'color: green;');
             window.et_pb_init_link();
-          } else {
-            debugLog('%c[DAF] et_pb_init_link not available - links may not work', 'color: red;');
           }
         }
       }, 200);
     }
 
-    // ========== DAF ANIMATION DEBUG - RENDER START ==========
-    var _isDebugEnabled = !!(window.DE_DAF_DEBUG || 
-      (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
-      (typeof window.dafDebug !== 'undefined' && window.dafDebug) ||
-      (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
-    
-    if (_isDebugEnabled) {
-      console.group('%c[DAF] Animation Debug - Render Phase', 'background: #0066ff; color: white; padding: 2px 5px;');
-      
-      // Find all elements with et_animated class BEFORE processing
-      const animatedElementsBefore = container.querySelectorAll('.et_animated');
-      console.log('Elements with .et_animated BEFORE processing:', animatedElementsBefore.length);
-      
-      // Log first few elements
-      if (animatedElementsBefore.length > 0) {
-        console.log('First animated elements:', Array.from(animatedElementsBefore).slice(0, 3).map(el => ({
-          tag: el.tagName,
-          classes: el.className,
-          id: el.id,
-          outerHTML: el.outerHTML.substring(0, 200)
-        })));
-      }
-      
-      // Check what data we received
-      console.log('Animation data received:', animationData?.length || 0, 'items');
-      console.log('Interactions data received:', Object.keys(interactionsData || {}).length, 'modules');
-      
-      // Check window globals before we modify them
-      console.log('Window globals BEFORE:', {
-        diviElementAnimationData: window.diviElementAnimationData,
-        diviElementInteractionsData: window.diviElementInteractionsData
-      });
-      
-      console.groupEnd();
-    }
-    // ========== DAF ANIMATION DEBUG - RENDER END ==========
-
     // Handle Divi 5 animation data (entrance animations - removes et_animated class)
     // This is separate from interactions and handles entrance animations
     if (animationData && animationData.length > 0) {
-      debugLog('%c[DAF] Processing animation data for', 'color: green;', animationData.length, 'items');
-      
       // Initialize or get existing animation data array
       if (!window.diviElementAnimationData) {
         window.diviElementAnimationData = [];
@@ -1835,32 +2471,22 @@ function initDiviAjaxFilter() {
         window.diviElementAnimationData.push(animItem);
       });
       
-      debugLog('%c[DAF] Added animation data to window.diviElementAnimationData:', 'color: green;', window.diviElementAnimationData);
-      
       // Re-initialize Divi's animation handlers if available
       if (typeof window.et_pb_init_animations === 'function') {
-        debugLog('%c[DAF] Calling et_pb_init_animations()', 'color: green;');
         window.et_pb_init_animations();
       } else if (typeof window.DiviAnimation !== 'undefined' && typeof window.DiviAnimation.init === 'function') {
-        debugLog('%c[DAF] Calling DiviAnimation.init()', 'color: green;');
         window.DiviAnimation.init();
       } else if (typeof window.et_pb_init === 'function') {
-        debugLog('%c[DAF] Calling et_pb_init() as fallback', 'color: orange;');
         window.et_pb_init();
-      } else {
-        debugLog('%c[DAF] No Divi animation init function found - will manually trigger animations', 'color: orange;');
       }
       
       // Manually trigger animations after elements are in DOM
       // The animation data contains a 'class' property that matches the element's class
       setTimeout(() => {
-        debugLog('%c[DAF] Triggering animations manually...', 'color: blue;');
-        
         animationData.forEach(animItem => {
           // Animation data has 'class' property, not 'selector'
           const className = animItem.class;
           if (!className) {
-            debugLog('%c[DAF] Animation item has no class:', 'color: orange;', animItem);
             return;
           }
           
@@ -1868,13 +2494,11 @@ function initDiviAjaxFilter() {
           const selector = `.${className}`;
           try {
             const elements = container.querySelectorAll(selector);
-            debugLog('%c[DAF] Found', 'color: blue;', elements.length, 'elements for', selector);
             
             elements.forEach(el => {
               // Remove et_animated class to make element visible
               if (el.classList.contains('et_animated')) {
                 el.classList.remove('et_animated');
-                debugLog('%c[DAF] Removed et_animated from', 'color: green;', selector);
                 
                 // Add animation class based on style
                 const animStyle = animItem.style || 'fadeIn';
@@ -1885,8 +2509,6 @@ function initDiviAjaxFilter() {
                 
                 // Apply CSS animation
                 el.style.animation = `et_pb_${animStyle} ${animDuration} ${animCurve} ${animDelay} ${animRepeat === 'loop' ? 'infinite' : '1'} both`;
-                
-                debugLog('%c[DAF] Applied animation:', 'color: green;', `et_pb_${animStyle} ${animDuration}`);
               }
             });
           } catch (e) {
@@ -1897,7 +2519,6 @@ function initDiviAjaxFilter() {
         // Also check for any remaining et_animated elements in the container
         const stillAnimated = container.querySelectorAll('.et_animated');
         if (stillAnimated.length > 0) {
-          debugLog('%c[DAF] Found', 'color: orange;', stillAnimated.length, 'elements still with .et_animated - removing...');
           stillAnimated.forEach(el => {
             el.classList.remove('et_animated');
             // Apply a default fade-in animation
@@ -1911,7 +2532,6 @@ function initDiviAjaxFilter() {
         const stillAnimated = container.querySelectorAll('.et_animated');
         
         if (stillAnimated.length > 0) {
-          debugLog('%c[DAF] Final cleanup - removing', 'color: orange;', stillAnimated.length, 'remaining .et_animated classes');
           stillAnimated.forEach(el => {
             el.classList.remove('et_animated');
             // Apply a default fade-in animation if not already animated
@@ -1919,15 +2539,12 @@ function initDiviAjaxFilter() {
               el.style.animation = 'et_pb_fadeIn 500ms ease-in-out both';
             }
           });
-        } else {
-          debugLog('%c[DAF] All animations triggered successfully!', 'color: green;');
         }
       }, 500);
     } else {
       // No animation data received - check if there are still hidden elements
       const hiddenAnimated = container.querySelectorAll('.et_animated');
       if (hiddenAnimated.length > 0) {
-        debugLog('%c[DAF] No animation data but found', 'color: orange;', hiddenAnimated.length, 'hidden .et_animated elements - removing class');
         hiddenAnimated.forEach(el => {
           el.classList.remove('et_animated');
         });
@@ -1935,44 +2552,148 @@ function initDiviAjaxFilter() {
     }
 
     // Handle Divi 5 interactions data (hover effects, mouse movements, visibility, etc.)
-    // Divi uses JS-based interactions system for these effects
+    // Divi uses JS-based interactions system for these effects.
+    //
+    // IMPORTANT: The actual Divi interaction APIs must be invoked AFTER the newly
+    // rendered fragment is inserted into the DOM. Divi internally uses
+    // `document.querySelectorAll(...)` to find triggers/targets; if we run the
+    // reinit while new items still live inside the in-memory DocumentFragment,
+    // targets are not found and `setup-interaction` bails out with
+    // `targetElement = null` — which is the well-known "hover broken after
+    // filter / toggleVisibility not applying `display: flex !important` on new
+    // items" bug.
+    //
+    // So here we only BUILD the closure (`__dafReinitInteractions`); the code
+    // below calls it after fragment insertion + class fix-up is complete.
+    const __dafReinitInteractions = () => {
     if (interactionsData && Object.keys(interactionsData).length > 0) {
-      
+      if (dafLoopInteractionTimeoutId) {
+        clearTimeout(dafLoopInteractionTimeoutId);
+        dafLoopInteractionTimeoutId = null;
+      }
+
+      const interactionsForBind = {};
+      Object.keys(interactionsData).forEach((moduleId) => {
+        const list = interactionsData[moduleId];
+        if (Array.isArray(list) && list.length > 0) {
+          interactionsForBind[moduleId] = dedupeLoopInteractions(list);
+        }
+      });
+
       // Initialize or get existing interactions data object
       if (!window.diviElementInteractionsData) {
         window.diviElementInteractionsData = {};
       }
-      
-      // Merge interactions data (keyed by module ID)
-      Object.keys(interactionsData).forEach(moduleId => {
-        const interactions = interactionsData[moduleId];
-        if (Array.isArray(interactions) && interactions.length > 0) {
-          if (window.diviElementInteractionsData[moduleId]) {
-            window.diviElementInteractionsData[moduleId] = [
-              ...window.diviElementInteractionsData[moduleId],
-              ...interactions
-            ];
-          } else {
-            window.diviElementInteractionsData[moduleId] = interactions;
-          }
-        }
+
+      // Replace entries for this response (do not append — duplicates stack in globals and confuse toggles)
+      Object.keys(interactionsForBind).forEach((moduleId) => {
+        window.diviElementInteractionsData[moduleId] = interactionsForBind[moduleId];
       });
-      
-      // Check for Divi interaction init functions
-      if (typeof window.et_pb_init_interactions === 'function') {
-        debugLog('%c[DAF] Calling et_pb_init_interactions()', 'color: green;');
+
+      // Check for Divi interaction init functions.
+      //
+      // Divi 5 renders only `data-interaction-trigger="ID"` / `data-interaction-target="ID"`
+      // attributes in PHP. The matching `.et-interaction-trigger-ID` / `.et-interaction-target-ID`
+      // classes are added at runtime by Divi's `addAllTriggerClasses` / `addAllTargetClasses`
+      // (called from `initializeInteractions`). `setup-interaction` then looks up targets via
+      // `document.querySelectorAll('.' + targetClass)`, so those classes MUST exist on the
+      // newly injected DOM or hover/mouse effects silently do nothing.
+      //
+      // Prefer Divi 5's public APIs (which add those classes for us):
+      //   1. `et_update_interactions(data)` — cleanup + full reinit (idempotent classList.add).
+      //   2. `et_initialize_interactions(data)` — full init (adds classes + setup), no cleanup.
+      //   3. Legacy helpers (`et_pb_init_interactions`, `DiviInteractions.init`).
+      //   4. Manual `et_setup_interaction` loop — we pre-apply the trigger/target classes so
+      //      the internal target lookup by `.class` can succeed.
+      //   5. Final Divi 4-era manual event binding fallback (further below).
+      let interactionsHandled = false;
+
+      if (typeof window.et_update_interactions === 'function') {
+        try {
+          window.et_update_interactions(window.diviElementInteractionsData);
+          interactionsHandled = true;
+        } catch (err) {
+          loopLog('error', 'interactions', 'et_update_interactions failed', err);
+        }
+      } else if (typeof window.et_initialize_interactions === 'function') {
+        try {
+          window.et_initialize_interactions(window.diviElementInteractionsData);
+          interactionsHandled = true;
+        } catch (err) {
+          loopLog('error', 'interactions', 'et_initialize_interactions failed', err);
+        }
+      } else if (typeof window.et_pb_init_interactions === 'function') {
         window.et_pb_init_interactions();
+        interactionsHandled = true;
       } else if (typeof window.DiviInteractions !== 'undefined' && typeof window.DiviInteractions.init === 'function') {
-        debugLog('%c[DAF] Calling DiviInteractions.init()', 'color: green;');
         window.DiviInteractions.init();
-      } else {
-        debugLog('%c[DAF] No Divi interaction init found - manually binding interactions...', 'color: orange;');
-        
+        interactionsHandled = true;
+      } else if (typeof window.et_setup_interaction === 'function') {
+        interactionsHandled = true;
+        dafLoopInteractionTimeoutId = setTimeout(() => {
+          dafLoopInteractionTimeoutId = null;
+
+          // Apply the `.et-interaction-trigger-*` / `.et-interaction-target-*` classes manually
+          // so `et_setup_interaction`'s internal target lookup by class can find elements.
+          const applyInteractionClass = (rootEl, attrName, classPrefix) => {
+            if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
+            const els = rootEl.querySelectorAll('[' + attrName + ']');
+            els.forEach((el) => {
+              const id = el.getAttribute(attrName);
+              if (id) {
+                el.classList.add(classPrefix + id);
+              }
+            });
+          };
+          // Triggers often live OUTSIDE the loop container (e.g. a parent column
+          // with `data-interaction-trigger` wrapping the loop). Apply classes at
+          // document scope so the fix-up reaches them too.
+          applyInteractionClass(document, 'data-interaction-trigger', 'et-interaction-trigger-');
+          applyInteractionClass(document, 'data-interaction-target', 'et-interaction-target-');
+
+          Object.keys(interactionsForBind).forEach((moduleId) => {
+            const interactions = interactionsForBind[moduleId];
+            if (!Array.isArray(interactions)) return;
+            interactions.forEach((interaction) => {
+              if (!interaction || interaction.enabled === false || !interaction.triggerClass) {
+                return;
+              }
+              const triggerIdMatch = String(interaction.triggerClass).match(/et-interaction-trigger-([a-zA-Z0-9]+)/);
+              const triggerId = triggerIdMatch ? triggerIdMatch[1] : null;
+              let triggerElements;
+              if (triggerId) {
+                // Look at document scope: the trigger element might be a parent
+                // of the loop container (e.g. an outer column), not inside it.
+                triggerElements = document.querySelectorAll(`[data-interaction-trigger="${triggerId}"]`);
+              } else {
+                try {
+                  triggerElements = document.querySelectorAll(`.${interaction.triggerClass}`);
+                } catch (err) {
+                  triggerElements = [];
+                }
+              }
+              if (!triggerElements || triggerElements.length === 0) {
+                return;
+              }
+              triggerElements.forEach((triggerEl) => {
+                try {
+                  window.et_setup_interaction(interaction, triggerEl);
+                } catch (err) {
+                  loopLog('error', 'interactions', 'et_setup_interaction failed', err);
+                }
+              });
+            });
+          });
+        }, 150);
+      }
+
+      if (!interactionsHandled) {
         // Manually bind interaction handlers after DOM is ready
         // NOTE: Divi uses data attributes, NOT classes:
         // - data-interaction-trigger="ID" (from triggerClass "et-interaction-trigger-ID")
         // - data-interaction-target="ID" (from targetClass "et-interaction-target-ID")
-        setTimeout(() => {
+        dafLoopInteractionTimeoutId = setTimeout(() => {
+          dafLoopInteractionTimeoutId = null;
           // Helper function for mirrorMouseMovement effects (rotate, translate, scale, tilt, opacity)
           const setupMirrorMouseMovement = (triggerEl, targetEl, sensitivity, mouseMovementType) => {
             const normalizedSensitivity = Math.max(0, Math.min(100, sensitivity)) / 100;
@@ -2068,8 +2789,8 @@ function initDiviAjaxFilter() {
             });
           };
           
-          Object.keys(interactionsData).forEach(moduleId => {
-            const interactions = interactionsData[moduleId];
+          Object.keys(interactionsForBind).forEach(moduleId => {
+            const interactions = interactionsForBind[moduleId];
             if (!Array.isArray(interactions)) return;
             
             interactions.forEach((interaction) => {
@@ -2097,8 +2818,9 @@ function initDiviAjaxFilter() {
               if (triggerElements.length === 0) return;
               
               triggerElements.forEach((triggerEl) => {
-                // Find the loop item container (parent group module) - needed for both handler and mirrorMouseMovement
-                const loopItemContainer = triggerEl.closest('.et_pb_group, .et_pb_module_inner, [class*="et_pb_df_ajax_filter_group"], [data-loop-id]');
+                // Prefer the loop item root (this loop + post) so targets stay inside the correct card
+                const loopItemContainer = triggerEl.closest(`[data-loop-id="${loopId}"][data-post-id]`)
+                  || triggerEl.closest('.et_pb_group, .et_pb_module_inner, [class*="et_pb_df_ajax_filter_group"], [data-loop-id]');
                 
                 // Find target element for this trigger
                 // IMPORTANT: Search within the same loop item container, not the whole document!
@@ -2111,14 +2833,18 @@ function initDiviAjaxFilter() {
                     targetElForSetup = triggerEl;
                   }
                   if (!targetElForSetup) {
-                    targetElForSetup = document.querySelector(`[data-interaction-target="${targetId}"]`) || triggerEl;
+                    targetElForSetup = container.querySelector(`[data-interaction-target="${targetId}"]`)
+                      || document.querySelector(`[data-interaction-target="${targetId}"]`)
+                      || triggerEl;
                   }
                 } else if (target?.targetClass) {
                   if (loopItemContainer) {
                     targetElForSetup = loopItemContainer.querySelector(`.${target.targetClass}`);
                   }
                   if (!targetElForSetup) {
-                    targetElForSetup = document.querySelector(`.${target.targetClass}`) || triggerEl;
+                    targetElForSetup = container.querySelector(`.${target.targetClass}`)
+                      || document.querySelector(`.${target.targetClass}`)
+                      || triggerEl;
                   }
                 }
                 
@@ -2246,6 +2972,7 @@ function initDiviAjaxFilter() {
         }, 150);
       }
     }
+    }; // end of __dafReinitInteractions closure
 
     // Insert at marker (original position) or append if no anchor existed
     if (anchor) {
@@ -2329,6 +3056,16 @@ function initDiviAjaxFilter() {
         loopLog('ui', 'render', `Accordion item [${loopIndex}] set to closed state`);
       }
     });
+
+    // Divi 5 interaction re-init — MUST run AFTER the new fragment is inserted
+    // and after post-insertion class fix-up, otherwise `document.querySelectorAll`
+    // used by `setup-interaction` cannot find the new targets and hover /
+    // toggleVisibility effects silently do nothing on filtered items.
+    try {
+      __dafReinitInteractions();
+    } catch (err) {
+      loopLog('error', 'interactions', '__dafReinitInteractions threw', err);
+    }
   }
 
 
@@ -2434,11 +3171,13 @@ function initDiviAjaxFilter() {
         linkUrl.searchParams.delete('filter');
         const allParams = Array.from(linkUrl.searchParams.keys());
         allParams.forEach(key => {
-          if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== loopId && key !== 'daf_debug') {
+          if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== loopId && key !== 'divi_ajax_filter_debug') {
             linkUrl.searchParams.delete(key);
           }
         });
       }
+
+      applyLoopSortToUrl(linkUrl, getLoopSortParams());
       
       link.href = linkUrl.toString();
       
@@ -2463,16 +3202,44 @@ function initDiviAjaxFilter() {
   }
 
     let isApplying = false;
+    let pendingApplyFromUI = false;
+    let pendingApplyResetPagination = true;
+
+    function getLoopApplyFingerprint(filters) {
+      const activeFilters = Array.isArray(filters) ? filters : getActiveFilters();
+      const sort = getLoopSortParams();
+      return JSON.stringify({
+        filters: activeFilters.map((f) => ({ name: f.name, val: f.val })),
+        sortorder: sort.sortorder || '',
+        sortasc: sort.sortasc || '',
+        sorttype: sort.sorttype || '',
+      });
+    }
 
     async function applyFromUI(resetPagination = true) {
       loopLog('state', 'apply', 'applyFromUI called, isApplying:', isApplying, 'resetPagination:', resetPagination);
-      
+
+      const applyFingerprint = getLoopApplyFingerprint();
+      const facetsNeedCountRecovery = loopFilterFacetsNeedCountRecovery();
+      const hadNoResultsBefore = loopLastApplyTotalCount === 0;
+
       if (isApplying) {
-        loopLog('warn', 'apply', 'applyFromUI blocked - already applying');
+        if (applyFingerprint === loopApplyInFlightFingerprint) {
+          loopLog('warn', 'apply', 'applyFromUI skipped - same request already in flight');
+          return;
+        }
+        pendingApplyFromUI = true;
+        pendingApplyResetPagination = resetPagination;
+        loopLog('warn', 'apply', 'applyFromUI queued - will re-run after current request');
         return;
       }
+
+      loopApplyInFlightFingerprint = applyFingerprint;
       // Sync date range display overlays from current input values (e.g. after datepicker set value without firing change)
       syncDateRangeDisplays(filterRoot);
+      if (typeof window.show_hide_reset === 'function') {
+        window.show_hide_reset();
+      }
       isApplying = true;
       setLoading(true);
       try {
@@ -2502,10 +3269,10 @@ function initDiviAjaxFilter() {
           url.searchParams.delete(filterName);
         });
         
-        // Remove any other non-essential params (except page_id, p, post_type, loopId, daf_debug)
+        // Remove any other non-essential params (except page_id, p, post_type, loopId, divi_ajax_filter_debug)
         const allParams = Array.from(url.searchParams.keys());
         allParams.forEach(key => {
-          if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== loopId && key !== 'daf_debug') {
+          if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== loopId && key !== 'divi_ajax_filter_debug') {
             url.searchParams.delete(key);
           }
         });
@@ -2517,6 +3284,8 @@ function initDiviAjaxFilter() {
             url.searchParams.set(f.name, f.val);
           });
         }
+
+        applyLoopSortToUrl(url, getLoopSortParams());
         
         window.history.replaceState(null, '', url.toString());
         loopLog('state', 'apply', 'URL updated to:', url.toString());
@@ -2525,6 +3294,7 @@ function initDiviAjaxFilter() {
         const items   = resp?.data?.items || [];
         const count   = resp?.data?.count || 0;
         const totalCount = resp?.data?.total_count || count;
+        loopLastApplyTotalCount = totalCount;
         const styles  = resp?.data?.styles || '';
         const linkData = resp?.data?.link_data || [];
         const interactionsData = resp?.data?.interactions_data || {};
@@ -2532,9 +3302,9 @@ function initDiviAjaxFilter() {
         
         // ========== DAF ANIMATION DEBUG START ==========
         var _debugEnabled = !!(window.DE_DAF_DEBUG || 
-          (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
+          (typeof localStorage !== 'undefined' && localStorage.getItem('divi_ajax_filter_debug') === '1') ||
           (typeof window.dafDebug !== 'undefined' && window.dafDebug) ||
-          (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
+          (typeof window.location !== 'undefined' && window.location.search && window.location.search.indexOf('divi_ajax_filter_debug=1') !== -1));
         
         if (_debugEnabled) {
           const debugInfo = {
@@ -2562,7 +3332,9 @@ function initDiviAjaxFilter() {
               et_pb_init: typeof window.et_pb_init,
               et_pb_init_link: typeof window.et_pb_init_link,
               DiviAnimation: typeof window.DiviAnimation,
-              DiviInteractions: typeof window.DiviInteractions
+              DiviInteractions: typeof window.DiviInteractions,
+              et_setup_interaction: typeof window.et_setup_interaction,
+              et_initialize_interactions: typeof window.et_initialize_interactions
             }
           };
           
@@ -2587,8 +3359,30 @@ function initDiviAjaxFilter() {
         render(items, styles, linkData, interactionsData, animationData);
         loopLog('state', 'apply', 'Render complete');
         
-        // Populate filter parameter tags after AJAX filtering
-        populateFilterParamTags();
+        // Loop Builder: filter UI change handler already added param tags before this AJAX.
+        // Re-running populateFilterParamTags clears the container and radio/swatch rebuild often fails.
+        const deferToLoopBuilder = typeof window.dafShouldDeferFilterCountsToLoopBuilder === 'function' &&
+          window.dafShouldDeferFilterCountsToLoopBuilder();
+        const activeFilterCount = deferToLoopBuilder ? getActiveFilters().length : 0;
+        const tagCount = deferToLoopBuilder
+          ? document.querySelectorAll('#divi_filter .filter-param-item').length
+          : 0;
+
+        if (deferToLoopBuilder) {
+          if (activeFilterCount === 0) {
+            if (window.jQuery) {
+              const $ = window.jQuery;
+              const $filterModule = $('#divi_filter');
+              if ($filterModule.length) {
+                resolveFilterParamTagsContainer($, $filterModule).empty();
+              }
+            }
+          } else if (tagCount === 0) {
+            populateFilterParamTags({ skipClear: true });
+          }
+        } else {
+          populateFilterParamTags();
+        }
         
         updatePaginationVisibility(totalCount);
         updatePaginationLinks(totalCount);
@@ -2604,13 +3398,34 @@ function initDiviAjaxFilter() {
         loopLog('error', 'apply', 'applyFromUI error:', e.message, e.stack);
         console.error('DE-DAF apply error', e);
       } finally {
+        if (typeof window.show_hide_reset === 'function') {
+          window.show_hide_reset();
+        }
         setLoading(false);
         isApplying = false;
+        loopApplyLastFingerprint = loopApplyInFlightFingerprint;
+        loopApplyLastCompletedAt = Date.now();
+        loopApplyInFlightFingerprint = '';
         loopLog('state', 'apply', 'applyFromUI complete, isApplying reset to false');
+        if (pendingApplyFromUI) {
+          pendingApplyFromUI = false;
+          const rerunResetPagination = pendingApplyResetPagination;
+          const queuedFingerprint = getLoopApplyFingerprint();
+          if (queuedFingerprint !== loopApplyLastFingerprint) {
+            loopLog('state', 'apply', 'Running queued applyFromUI');
+            applyFromUI(rerunResetPagination);
+          } else {
+            loopLog('state', 'apply', 'Skipped queued applyFromUI - same filters and sort');
+          }
+        }
       }
       
       try {
-        await show_filter_counts({ isInitialLoad: false });
+        await show_filter_counts({
+          isInitialLoad: false,
+          forceBaselineCounts: getActiveFilters().length === 0,
+          forceCountRefresh: facetsNeedCountRecovery || (hadNoResultsBefore && loopLastApplyTotalCount > 0)
+        });
       } catch (e) {
         loopLog('error', 'apply', 'filter count error:', e.message);
         console.error('DE-DAF: filter count error', e);
@@ -2797,54 +3612,293 @@ function initDiviAjaxFilter() {
     window.set_sync_field = setSyncField;
   }
 
-  if (typeof window.divi_find_filters_to_filter === 'undefined') {
-    window.divi_find_filters_to_filter = function() {
+  const previousFindFilters = window.divi_find_filters_to_filter;
+  window.divi_find_filters_to_filter = function ($loop, options) {
+    const deferToLoopBuilder = isLoopBuilderFilterOwner() || (
+      typeof window.dafShouldDeferFilterCountsToLoopBuilder === 'function' &&
+      window.dafShouldDeferFilterCountsToLoopBuilder()
+    );
+
+    if (deferToLoopBuilder) {
+      syncLoopSortStateFromOrderBySelect();
+      const fingerprint = getLoopApplyFingerprint();
+      if (isApplying && fingerprint === loopApplyInFlightFingerprint) {
+        loopLog('state', 'orderby', 'Skipped duplicate divi_find_filters_to_filter - same request in flight');
+        return;
+      }
+      if (
+        fingerprint === loopApplyLastFingerprint &&
+        loopApplyLastCompletedAt &&
+        (Date.now() - loopApplyLastCompletedAt) < 1500
+      ) {
+        loopLog('state', 'orderby', 'Skipped duplicate divi_find_filters_to_filter - same request just completed');
+        return;
+      }
+      loopLog('state', 'orderby', 'Routing divi_find_filters_to_filter to Loop Builder applyFromUI', getLoopSortParams());
+      if (typeof window.show_hide_reset === 'function') {
+        window.show_hide_reset();
+      }
       applyFromUI();
-    };
+      return;
+    }
+
+    if (typeof previousFindFilters === 'function') {
+      return previousFindFilters.apply(this, arguments);
+    }
+
+    applyFromUI();
+  };
+
+  function resolveFilterParamTagsContainer($, $filterModule) {
+    if (typeof window.dafResolveFilterParamTagsContainer === 'function') {
+      const $shared = window.dafResolveFilterParamTagsContainer();
+      if ($shared && $shared.length) {
+        return $shared;
+      }
+    }
+
+    const $moduleTags = $filterModule.find('.filter-param-tags').first();
+    if ($moduleTags.length) {
+      return $moduleTags;
+    }
+
+    return $('<div class="filter-param-tags"></div>').appendTo($filterModule);
   }
 
-  function divi_filter_params(type, slug, value, name, filter_param_type, iris_to, irs_from) {
+  function findFilterItemsBySlug($, slug) {
+    if (typeof window.dafFindFilterItemsBySlug === 'function') {
+      return window.dafFindFilterItemsBySlug(slug);
+    }
+    let $items = $('.divi-filter-item[data-filter-option="' + slug + '"]');
+    if (!$items.length) {
+      $items = $('.divi-filter-item').filter(function() {
+        return $(this).find('.divi-acf[data-filter-option="' + slug + '"], .divi-acf[data-name="' + slug + '"]').length > 0;
+      });
+    }
+    if (!$items.length) {
+      $items = $('.divi-acf[data-filter-option="' + slug + '"].divi-filter-item');
+    }
+    return $items;
+  }
+
+  function findFilterItemForSlug($, $filterModule, slug) {
+    let $filterItem = $filterModule.find('.divi-filter-item[data-filter-option="' + slug + '"]').first();
+    if (!$filterItem.length) {
+      $filterItem = $filterModule.find('.divi-filter-item').filter(function() {
+        return $(this).find('.divi-acf[data-filter-option="' + slug + '"], .divi-acf[data-name="' + slug + '"]').length > 0;
+      }).first();
+    }
+    if (!$filterItem.length) {
+      $filterItem = $filterModule.find('.divi-filter-item[data-filter-name="' + slug + '"]').first();
+    }
+    if (!$filterItem.length) {
+      $filterItem = $filterModule.find('.divi-acf[data-name="' + slug + '"]').closest('.divi-filter-item').first();
+    }
+    return $filterItem;
+  }
+
+  function getRadioFilterParamDisplayValue($, inputEl) {
+    const $input = $(inputEl);
+    const title = ($input.closest('.et_pb_contact_field_radio').find('.radio-label').attr('title') || '').trim();
+    if (title && title.toLowerCase() !== 'all') {
+      return title;
+    }
+    const $label = resolveRadioLabelForInput($, $input);
+    return resolveRadioLabelDisplay($label) || ($input.val() || '').trim();
+  }
+
+  function buildFilterParamTagHtml(type, slug, displayValue, filterTitle, paramType, $filterModule) {
+    const paramIconPlacement = ($filterModule.attr('data-filter-param-icon-placement') || '').trim();
+    const safeValue = String(displayValue || '').replace(/"/g, '\\"');
+    const safeSlug = String(slug || '').replace(/"/g, '\\"');
+    const safeType = String(type || 'select').replace(/"/g, '\\"');
+
+    if (paramType === 'title') {
+      if (paramIconPlacement === 'left') {
+        return '<p class="filter-param-item param-' + safeSlug + '" data-filter="' + safeSlug + '" data-type="' + safeType + '" data-value="' + safeValue + '"><span class="remove-filter"></span>' + filterTitle + ': ' + displayValue + '</p>';
+      }
+      return '<p class="filter-param-item param-' + safeSlug + '" data-filter="' + safeSlug + '" data-type="' + safeType + '" data-value="' + safeValue + '">' + filterTitle + ': ' + displayValue + '<span class="remove-filter"></span></p>';
+    }
+
+    if (paramIconPlacement === 'left') {
+      return '<p class="filter-param-item param-' + safeSlug + '" data-filter="' + safeSlug + '" data-type="' + safeType + '" data-value="' + safeValue + '"><span class="remove-filter"></span>' + displayValue + '</p>';
+    }
+    return '<p class="filter-param-item param-' + safeSlug + '" data-filter="' + safeSlug + '" data-type="' + safeType + '" data-value="' + safeValue + '">' + displayValue + '<span class="remove-filter"></span></p>';
+  }
+
+  function appendFilterParamTagHtml($, $tagsContainer, html, slug, displayValue) {
+    if (!$tagsContainer || !$tagsContainer.length || !html) {
+      return false;
+    }
+    if (slug && displayValue) {
+      const safeValue = String(displayValue).replace(/"/g, '\\"');
+      if ($tagsContainer.find('.param-' + slug + '[data-value="' + safeValue + '"]').length > 0) {
+        return false;
+      }
+    }
+    $tagsContainer.append(html);
+    return true;
+  }
+
+  function resolveFilterPostsItemModule($filterItem) {
+    if (typeof window.dafGetFilterPostsItemModule === 'function') {
+      return window.dafGetFilterPostsItemModule($filterItem);
+    }
+    return $filterItem.closest('.et_pb_de_mach_search_posts_item, .et_pb_de_mach_filter_posts, .de_ajax_filter_filter_posts_item');
+  }
+
+  function isFilterParamDisplayEnabled($filterItem) {
+    if (typeof window.dafIsFilterParamDisplayEnabledForItem === 'function') {
+      return window.dafIsFilterParamDisplayEnabledForItem($filterItem);
+    }
+    const $parent = resolveFilterPostsItemModule($filterItem);
+    if (!$parent.length) {
+      return true;
+    }
+    return $parent.hasClass('filter_params');
+  }
+
+  function resolveFilterParamType($filterItem) {
+    const $parent = resolveFilterPostsItemModule($filterItem);
+    return $parent.hasClass('filter_params_yes_title') ? 'title' : 'no-title';
+  }
+
+  function resolveRadioLabelDisplay($label) {
+    if (!$label || !$label.length) return '';
+    const title = ($label.attr('title') || '').trim();
+    if (title) return title;
+    const hiddenText = ($label.find('.visually-hidden').text() || '').trim();
+    if (hiddenText) return hiddenText;
+    return ($label.text() || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function resolveRadioLabelForInput($, $input) {
+    if (!$input || !$input.length) return $();
+    const $field = $input.closest('.et_pb_contact_field_radio');
+    if ($field.length) {
+      const $label = $field.find('.radio-label').first();
+      if ($label.length) return $label;
+    }
+    const $parentLabel = $input.closest('label.radio-label');
+    if ($parentLabel.length) return $parentLabel;
+    return $input.siblings('.radio-label').first();
+  }
+
+  function callDiviFilterParams(type, slug, value, name, filterParamType, irisTo, irsFrom) {
+    if (typeof window.divi_filter_params === 'function') {
+      window.divi_filter_params(type, slug, value, name, filterParamType, irisTo, irsFrom);
+    } else {
+      loopDiviFilterParams(type, slug, value, name, filterParamType, irisTo, irsFrom);
+    }
+  }
+
+  function loopDiviFilterParams(type, slug, value, name, filter_param_type, iris_to, irs_from) {
     if (!window.jQuery) return;
     const $ = window.jQuery;
+
+    if (typeof window.dafIsFilterParamDisplayEnabledForSlug === 'function') {
+      if (!window.dafIsFilterParamDisplayEnabledForSlug(slug)) {
+        $('.param-' + slug).remove();
+        return;
+      }
+    } else if (!isFilterParamDisplayEnabled(findFilterItemForSlug($, $('#divi_filter'), slug))) {
+      $('.param-' + slug).remove();
+      return;
+    }
+
+    if (type === 'select') {
+      const $slugSelect = typeof window.dafGetFilterSelectBySlug === 'function'
+        ? window.dafGetFilterSelectBySlug(slug)
+        : $('.divi-acf[data-name="' + slug + '"]').filter('select').first();
+      const isUnselected = typeof window.dafIsUnselectedFilterValue === 'function'
+        ? window.dafIsUnselectedFilterValue($slugSelect.val())
+        : !String($slugSelect.val() || '').trim();
+      if ($slugSelect.length && isUnselected) {
+        $('.param-' + slug).remove();
+        return;
+      }
+    }
     
     if ((typeof value !== 'undefined') && (typeof value !== 'object')) {
       let addTag = false;
       
-      $('.divi-filter-item[data-filter-option="' + slug + '"]').each(function() {
-        if ($(this).closest('.search_filter_cont').find('.et_pb_contact_field_options_title').text() === name) {
-          if ($(this).find('.divi-acf').eq(0).is("select")) {
-            if (($(this).find('.divi-acf option:selected').text().trim() === value) || 
-                ($(this).find('.divi-acf option:selected').val() === "" && value === "")) {
-              $(this).find('.divi-acf').eq(0).find('option').each(function() {
-                if (!$(this).is(":selected")) {
-                  $('.param-' + slug + '[data-value="' + $(this).text().trim() + '"]').remove();
-                } else {
-                  addTag = true;
-                }
-              });
+      const normalizeFilterMatchValue = (rawValue) => String(rawValue || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const valueMatch = normalizeFilterMatchValue(value);
+      const itemNameMatches = (itemName, incomingName) =>
+        (itemName === incomingName) ||
+        (itemName || '').trim() === (incomingName || '').trim();
+
+      findFilterItemsBySlug($, slug).each(function() {
+        const $filterItem = $(this);
+        const itemName = $filterItem.closest('.search_filter_cont').find('.et_pb_contact_field_options_title').text();
+        const canProcessItem =
+          itemNameMatches(itemName, name) ||
+          $filterItem.find('.divi-acf[data-name="' + slug + '"]').length > 0;
+
+        if (!canProcessItem) {
+          return;
+        }
+
+        if ($filterItem.find('.divi-acf').eq(0).is('select')) {
+          const $select = $filterItem.find('.divi-acf').eq(0);
+          const selectedVal = ($select.val() || '').toString().trim();
+          const isUnselected = typeof window.dafIsUnselectedFilterValue === 'function'
+            ? window.dafIsUnselectedFilterValue(selectedVal)
+            : (selectedVal === '' || selectedVal === '0' || selectedVal.toLowerCase() === 'all');
+          if (isUnselected) {
+            $('.param-' + slug).remove();
+            return false;
+          }
+          if (($filterItem.find('.divi-acf option:selected').text().trim() === value) ||
+              ($filterItem.find('.divi-acf option:selected').val() === '' && value === '')) {
+            $filterItem.find('.divi-acf').eq(0).find('option').each(function() {
+              if (!$(this).is(':selected')) {
+                $('.param-' + slug + '[data-value="' + $(this).text().trim() + '"]').remove();
+              } else if (!isUnselected) {
+                addTag = true;
+              }
+            });
+          }
+        } else if ($filterItem.hasClass('divi-checkboxmulti')) {
+          const $matchingLabels = $filterItem.find('.radio-label').filter(function() {
+            const $label = $(this);
+            const titleMatch = normalizeFilterMatchValue($label.attr('title'));
+            const dataValueMatch = normalizeFilterMatchValue($label.attr('data-value'));
+            return (titleMatch !== '' && titleMatch === valueMatch) ||
+              (dataValueMatch !== '' && dataValueMatch === valueMatch);
+          });
+
+          if ($matchingLabels.length > 0) {
+            if ($('.param-' + slug + '[data-value="' + value.replace(/\"/g, '\\"') + '"]').length) {
+              $('.param-' + slug + '[data-value="' + value.replace(/\"/g, '\\"') + '"]').remove();
             }
-          } else {
-            if ($(this).hasClass('divi-checkboxmulti')) {
-              if ($(this).find('.radio-label[title="' + value.replace(/\"/g, '\\"') + '"]').length > 0) {
-                if ($('.param-' + slug + '[data-value="' + value.replace(/\"/g, '\\"') + '"]').length) {
-                  $('.param-' + slug + '[data-value="' + value.replace(/\"/g, '\\"') + '"]').remove();
-                }
-                if ($(this).find('.radio-label[title="' + value.replace(/\"/g, '\\"') + '"]')
-                    .closest('.et_pb_contact_field_radio').find('input').eq(0).is(":checked")) {
-                  addTag = true;
-                }
+            if ($matchingLabels.closest('.et_pb_contact_field_radio').find('input:checked').length > 0) {
+              addTag = true;
+            }
+          }
+        } else {
+          const $matchingLabels = $filterItem.find('.radio-label').filter(function() {
+            const $label = $(this);
+            const titleMatch = normalizeFilterMatchValue($label.attr('title'));
+            const dataValueMatch = normalizeFilterMatchValue($label.attr('data-value'));
+            return (titleMatch !== '' && titleMatch === valueMatch) ||
+              (dataValueMatch !== '' && dataValueMatch === valueMatch);
+          });
+
+          if ($matchingLabels.length > 0) {
+            $('.param-' + slug).remove();
+            $matchingLabels.closest('.et_pb_contact_field_radio').find('input').each(function() {
+              if ($(this).is(':checked')) {
+                addTag = true;
               }
-            } else {
-              if ($(this).find('.radio-label[title="' + value.replace(/\"/g, '\\"') + '"]').length > 0) {
-                $(this).find('.divi-acf').each(function() {
-                  if (!$(this).is(":selected")) {
-                    $('.param-' + slug + '[data-value="' + $(this).parent().find('.radio-label').attr('title').trim() + '"]').remove();
-                  }
-                });
-              }
-              
-              if ($(this).find('.radio-label[title="' + value.replace(/\"/g, '\\"') + '"]')
-                  .closest('.et_pb_contact_field_radio').find('input').eq(0).is(":checked")) {
+            });
+          }
+
+          if (!addTag) {
+            const $textInput = $filterItem.find('.divi-acf[data-filtertype="textsearch"], .divi-acf[type="text"]:not(.js-range-slider):not(.divi-acf-map):not(.js-datepicker)').first();
+            if ($textInput.length && value !== '') {
+              const inputVal = normalizeFilterMatchValue($textInput.val());
+              if (inputVal === valueMatch || inputVal === '') {
                 addTag = true;
               }
             }
@@ -2870,23 +3924,26 @@ function initDiviAjaxFilter() {
           }
 
           const $filterModule = $('#divi_filter');
+          const locationMode = typeof window.dafResolveFilterParamLocationMode === 'function'
+            ? window.dafResolveFilterParamLocationMode($filterModule)
+            : 'auto';
           let customContainer = '';
-          
-          // Check parent elements for data-filter-param-container (works for both Gutenberg and Divi-5)
-          $filterModule.parents().each(function() {
-            const containerAttr = $(this).attr('data-filter-param-container');
-            if (containerAttr && containerAttr.trim() !== '') {
-              customContainer = containerAttr;
-              return false; // Break the loop
+          if (typeof window.dafGetFilterParamContainerAttr === 'function') {
+            customContainer = window.dafGetFilterParamContainerAttr($filterModule);
+          } else {
+            $filterModule.parents().each(function() {
+              const containerAttr = $(this).attr('data-filter-param-container');
+              if (containerAttr && containerAttr.trim() !== '') {
+                customContainer = containerAttr;
+                return false;
+              }
+            });
+            if (!customContainer) {
+              customContainer = $filterModule.attr('data-filter-param-container') || '';
             }
-          });
-          
-          // Fall back to reading from #divi_filter element itself
-          if (!customContainer || customContainer.trim() === '') {
-            customContainer = $filterModule.attr('data-filter-param-container') || '';
           }
           
-          if (customContainer && customContainer.trim() !== '') {
+          if (locationMode === 'custom' && customContainer.trim() !== '') {
             // Search entire document for the custom container (can be outside Filter Posts module)
             const $customContainer = $(customContainer.trim());
             if ($customContainer.length > 0) {
@@ -2919,54 +3976,27 @@ function initDiviAjaxFilter() {
               tryAppendToCustomContainer();
             }
           } else {
-            // filterParamContainer is empty - use default .filter-param-tags with Archive Loop priority
-            // Priority: Archive Loop first, then Filter Posts
-            // Archive Loop's filter-param-tags is inside .et_pb_de_mach_archive_loop module
-            // Filter Posts' filter-param-tags is inside #divi_filter
-            let $archiveTags = null;
-            
-            // Method 1: Find Archive Loop module by class and look for filter-param-tags within it
-            const $archiveModule = $('.et_pb_de_mach_archive_loop').first();
-            if ($archiveModule.length > 0) {
-              $archiveTags = $archiveModule.find('.filter-param-tags').first();
-            }
-            
-            // Method 2: Look for filter-param-tags that is NOT inside #divi_filter (Archive Loop)
-            if (!$archiveTags || $archiveTags.length === 0) {
-              $archiveTags = $('.filter-param-tags').filter(function() {
-                return !$(this).closest('#divi_filter').length && $(this).closest('.et_pb_de_mach_archive_loop').length > 0;
-              }).first();
-            }
-            
-            // Method 3: Look for filter-param-tags near filtered-posts-cont (Archive Loop structure)
-            if (!$archiveTags || $archiveTags.length === 0) {
-              const $filteredPostsCont = $('.filtered-posts-cont').first();
-              if ($filteredPostsCont.length > 0 && $filteredPostsCont.find('.divi-filter-archive-loop').length > 0) {
-                $archiveTags = $filteredPostsCont.siblings('.filter-param-tags').first();
-                if ($archiveTags.length === 0) {
-                  $archiveTags = $filteredPostsCont.parent().find('.filter-param-tags').first();
-                }
+            const $defaultTags = typeof window.dafResolveFilterParamTagsContainer === 'function'
+              ? window.dafResolveFilterParamTagsContainer()
+              : resolveFilterParamTagsContainer($, $filterModule);
+            if ($defaultTags && $defaultTags.length > 0) {
+              $defaultTags.append(tag);
+            } else if ($filterModule.length > 0) {
+              let $filterParamTags = $filterModule.find('.filter-param-tags');
+              if ($filterParamTags.length === 0) {
+                $filterParamTags = $('<div class="filter-param-tags"></div>');
+                $filterModule.append($filterParamTags);
               }
-            }
-            
-            // If Archive Loop tags found, use it
-            if ($archiveTags && $archiveTags.length > 0) {
-              $archiveTags.eq(0).append(tag);
-            } else {
-              // Archive Loop not found - fallback to Filter Posts
-              if ($filterModule.length > 0) {
-                let $filterParamTags = $filterModule.find('.filter-param-tags');
-                if ($filterParamTags.length === 0) {
-                  $filterParamTags = $('<div class="filter-param-tags"></div>');
-                  $filterModule.append($filterParamTags);
-                }
-                $filterParamTags.eq(0).append(tag);
-              }
+              $filterParamTags.eq(0).append(tag);
             }
           }
         }
       }
     }
+  }
+
+  if (typeof window.divi_filter_params === 'undefined') {
+    window.divi_filter_params = loopDiviFilterParams;
   }
 
   if (typeof window.divi_filter_params_array === 'undefined') {
@@ -2989,7 +4019,7 @@ function initDiviAjaxFilter() {
       }
 
       $.each(data, function(i, item) {
-        divi_filter_params(
+        callDiviFilterParams(
           item.type_arr,
           item.slug_arr,
           item.value_arr,
@@ -3009,15 +4039,21 @@ function initDiviAjaxFilter() {
       const filter = $item.attr("data-filter");
       let type = $item.attr("data-type");
       const value = $item.attr("data-value");
-      
-      let check_type = $('.divi-filter-item[data-filter-option="' + filter + '"]').find('.divi-acf').eq(0).data('field_type');
+      const current_taxonomy = $('.divi-filter-archive-loop.main-loop').attr("data-current-taxonomy");
+      const current_taxonomy_term = $('.divi-filter-archive-loop.main-loop').attr("data-current-taxterm");
+
+      const $filterItems = findFilterItemsBySlug($, filter);
+      let check_type = $filterItems.find('.divi-acf').eq(0).data('field_type');
+      const check_filtertype = $filterItems.find('.divi-acf').eq(0).data('filtertype');
       if (typeof check_type !== 'undefined') {
         type = check_type;
+      } else if (check_filtertype === 'textsearch') {
+        type = 'textsearch';
       }
 
       let filterFound = false;
 
-      $('.divi-filter-item[data-filter-option="' + filter + '"]').each(function() {
+      $filterItems.each(function() {
         if (type === "radio" || type === "checkbox") {
           if ($(this).find('.radio-label[title="' + value.replace(/\"/g, '\\"') + '"]').length > 0) {
             if ($(this).hasClass('divi-checkboxmulti')) {
@@ -3042,14 +4078,25 @@ function initDiviAjaxFilter() {
             filterFound = true;
           }
         } else if (type === "select") {
-          if ($(this).find('option:selected').text() === value) {
-            $('.et_pb_contact_select[data-name="' + filter + '"]').prop('selectedIndex', 0);
-            filterFound = true;
+          // Reset the select for this filter when its param tag is removed. Do not require
+          // option text to match data-value — WPML/translations can make the tag label differ
+          // from the selected option's visible text while the URL/filter state still matches.
+          var $targetSelects = $('.et_pb_contact_select[data-name="' + filter + '"]');
+          if (!$targetSelects.length) {
+            $targetSelects = $(this).find('select[data-name="' + filter + '"]');
           }
-        } else if (type === "text") {
+          if ($targetSelects.length) {
+            var selectedVal = String($targetSelects.first().val() || '');
+            if (filter === current_taxonomy && current_taxonomy_term === selectedVal) {
+              $('.divi-filter-archive-loop.main-loop').attr("data-current-taxterm", '');
+            }
+            filterFound = true;
+            $targetSelects.prop('selectedIndex', 0).trigger('change');
+          }
+        } else if (type === "text" || type === "input" || type === "textsearch") {
           const $text = $('input[data-name="' + filter + '"]');
-          $text.val('');
-          $('.param-s').remove();
+          $text.val('').trigger('change');
+          $('.param-' + filter).remove();
           filterFound = true;
         }
 
@@ -3065,158 +4112,137 @@ function initDiviAjaxFilter() {
    * Populate filter parameter tags from active filters
    * Called after AJAX filtering to show active filter tags
    */
-  function populateFilterParamTags() {
+  function populateFilterParamTags(options = {}) {
     if (!window.jQuery) return;
     const $ = window.jQuery;
-    
-    // Clear existing tags in the current filter module's container
-    // First find the container based on filterParamContainer setting or default
+    const skipClear = options.skipClear === true;
     const $filterModule = $('#divi_filter');
-    let $tagsContainer = null;
-    
-    // Check for custom container
-    let customContainer = '';
-    $filterModule.parents().each(function() {
-      const containerAttr = $(this).attr('data-filter-param-container');
-      if (containerAttr && containerAttr.trim() !== '') {
-        customContainer = containerAttr;
-        return false;
-      }
-    });
-    
-    if (!customContainer || customContainer.trim() === '') {
-      customContainer = $filterModule.attr('data-filter-param-container') || '';
-    }
-    
-    if (customContainer && customContainer.trim() !== '') {
-      // Search entire document for the custom container (can be outside Filter Posts module)
-      const $customContainer = $(customContainer.trim());
-      if ($customContainer.length > 0) {
-        $tagsContainer = $customContainer.find('.filter-param-tags');
-        // Create .filter-param-tags if it doesn't exist in custom container
-        if ($tagsContainer.length === 0) {
-          $tagsContainer = $('<div class="filter-param-tags"></div>');
-          $customContainer.append($tagsContainer);
-        }
-      } else {
-        // Custom container not found - try with retry mechanism
-        const tryFindCustomContainer = (retries = 3) => {
-          const $customContainer = $(customContainer.trim());
-          if ($customContainer.length > 0) {
-            $tagsContainer = $customContainer.find('.filter-param-tags');
-            if ($tagsContainer.length === 0) {
-              $tagsContainer = $('<div class="filter-param-tags"></div>');
-              $customContainer.append($tagsContainer);
-            }
-          } else if (retries > 0) {
-            setTimeout(() => tryFindCustomContainer(retries - 1), 200);
-          }
-        };
-        tryFindCustomContainer();
-      }
-    } else {
-      // Default: Archive Loop first, then Filter Posts
-      const $archiveModule = $('.et_pb_de_mach_archive_loop').first();
-      if ($archiveModule.length > 0) {
-        $tagsContainer = $archiveModule.find('.filter-param-tags');
-      }
-      if (!$tagsContainer || $tagsContainer.length === 0) {
-        $tagsContainer = $filterModule.find('.filter-param-tags');
-      }
-    }
-    
-    // Clear tags in the found container
-    if ($tagsContainer && $tagsContainer.length > 0) {
+    if (!$filterModule.length) return;
+
+    const $tagsContainer = resolveFilterParamTagsContainer($, $filterModule);
+
+    if (!skipClear) {
       $tagsContainer.empty();
-    } else {
-      // Fallback: clear all tags (shouldn't happen often)
-      $('.filter-param-tags').empty();
     }
-    
-    // Get all active filters and populate tags
-    // divi_filter_params will handle the actual tag creation and validation
+
     const filters = getActiveFilters();
-    
+
     filters.forEach(filter => {
       const name = filter.name;
       const val = filter.val;
       const type = filter.type;
-      
-      if (!name || !val) return;
-      
-      // Find the filter element to get title and field type
-      const $filterItem = $('.divi-filter-item[data-filter-option="' + name + '"]').first();
-      if ($filterItem.length === 0) return;
-      
+
+      if (!name || !val) {
+        return;
+      }
+
+      const $filterItem = findFilterItemForSlug($, $filterModule, name);
+      if (!$filterItem.length) {
+        return;
+      }
+
+      if (!isFilterParamDisplayEnabled($filterItem)) {
+        return;
+      }
+
       const $filterCont = $filterItem.closest('.search_filter_cont');
-      const filterTitle = $filterCont.find('.et_pb_contact_field_options_title').text() || name;
-      const fieldType = $filterItem.find('.divi-acf').first().data('field_type') || '';
-      const filterType = $filterItem.data('filtertype') || '';
-      
-      // Handle different filter types
+      const filterTitle = ($filterCont.find('.et_pb_contact_field_options_title').text() || name).trim();
+      const fieldType = ($filterItem.find('.divi-acf[data-name="' + name + '"]').first().data('field_type') ||
+        $filterItem.find('.divi-acf').first().data('field_type') || '').toString();
+      const filterType = ($filterItem.data('filtertype') ||
+        $filterItem.find('[data-filtertype]').first().data('filtertype') || '').toString();
+      const paramType = resolveFilterParamType($filterItem);
+      const isRadioSingle = !$filterItem.hasClass('divi-checkboxmulti') &&
+        (fieldType === 'radio' || filterType === 'divi-checkboxsingle' || $filterItem.find('input[type="radio"]').length > 0);
+
       if (type === 'range' || filterType === 'rangeslider' || fieldType === 'range') {
-        // Range slider: val format is "min;max"
         const [from, to] = val.split(';').map(Number);
-        if (!isNaN(from) && !isNaN(to)) {
-          // Check if range is at default (min equals max)
-          if (from !== to) {
-            // Also check against slider's min/max if available
-            const $slider = $filterItem.find('.js-range-slider, .divi-acf').first();
-            const sliderInstance = $slider.data('ionRangeSlider');
-            let shouldAdd = true;
-            if (typeof sliderInstance !== 'undefined') {
-              const sliderMin = parseFloat(sliderInstance.options.min);
-              const sliderMax = parseFloat(sliderInstance.options.max);
-              // Skip if range equals slider's full range (default state)
-              if (from === sliderMin && to === sliderMax) {
-                shouldAdd = false;
-              }
-            }
-            if (shouldAdd) {
-              divi_filter_params('range', name, '', filterTitle, 'yes_title', to, from);
+        if (!isNaN(from) && !isNaN(to) && from !== to) {
+          const $slider = $filterItem.find('.js-range-slider, .divi-acf').first();
+          const sliderInstance = $slider.data('ionRangeSlider');
+          let shouldAdd = true;
+          if (typeof sliderInstance !== 'undefined') {
+            const sliderMin = parseFloat(sliderInstance.options.min);
+            const sliderMax = parseFloat(sliderInstance.options.max);
+            if (from === sliderMin && to === sliderMax) {
+              shouldAdd = false;
             }
           }
+          if (shouldAdd) {
+            callDiviFilterParams('range', name, '', filterTitle, paramType, to, from);
+          }
         }
-      } else if (type === 'checkbox' || filterType === 'divi-checkboxmulti') {
-        // Checkbox multi: val format is "val1,val2,val3"
-        const values = val.split(',');
-        values.forEach(value => {
-          if (value.trim()) {
-            const $input = $filterItem.find('input[value="' + value.replace(/\"/g, '\\"') + '"]');
-            if ($input.length > 0 && $input.is(':checked')) {
-              const $label = $input.closest('label').find('.radio-label');
-              const displayValue = $label.length > 0 ? $label.text() : value;
-              divi_filter_params('checkbox', name, displayValue, filterTitle, 'yes_title', '', '');
-            }
+        return;
+      }
+
+      if (type === 'checkbox' || filterType === 'divi-checkboxmulti') {
+        // "|" = AND across groups, "," = OR within a group — show a tag per term.
+        val.split(/[|,]/).forEach(value => {
+          if (!value.trim()) return;
+          // Search the whole filter module so terms from other Filter Items
+          // that share this taxonomy name (e.g. Suppliers + Type of Travel) are found.
+          const $input = $filterModule.find('.divi-acf[data-name="' + name + '"][value="' + value.replace(/"/g, '\\"') + '"]').filter(':checked');
+          if ($input.length > 0) {
+            const $checked = $input.first();
+            const $label = resolveRadioLabelForInput($, $checked);
+            const displayValue = resolveRadioLabelDisplay($label) || value;
+            appendFilterParamTagHtml($, $tagsContainer, buildFilterParamTagHtml('checkbox', name, displayValue, filterTitle, paramType, $filterModule), name, displayValue);
           }
         });
-      } else if (type === 'select' || filterType === 'divi-checkboxsingle' || $filterItem.find('select').length > 0) {
-        // Select or Radio single - skip if value is "all", "0", or empty
-        if (val && val.toLowerCase() !== 'all' && val !== '0' && val.trim() !== '') {
-          let displayValue = val;
-          const $select = $filterItem.find('select').first();
-          if ($select.length > 0) {
-            const $option = $select.find('option[value="' + val.replace(/\"/g, '\\"') + '"]');
-            if ($option.length > 0 && $option.is(':selected')) {
-              displayValue = $option.text();
-              divi_filter_params('select', name, displayValue, filterTitle, 'yes_title', '', '');
-            }
-          } else {
-            const $input = $filterItem.find('input[value="' + val.replace(/\"/g, '\\"') + '"]');
-            if ($input.length > 0 && $input.is(':checked')) {
-              const $label = $input.closest('label').find('.radio-label');
-              if ($label.length > 0) {
-                displayValue = $label.text();
-              }
-              divi_filter_params('select', name, displayValue, filterTitle, 'yes_title', '', '');
-            }
+        return;
+      }
+
+      if (isRadioSingle) {
+        if (!val || val.toLowerCase() === 'all' || val === '0' || val.trim() === '') {
+          return;
+        }
+
+        const checkedRadio = $filterItem[0].querySelector('input[type="radio"]:checked');
+
+        if (!checkedRadio || !checkedRadio.checked) {
+          return;
+        }
+
+        const checkedValue = String(checkedRadio.value || '').trim();
+        if (!checkedValue || checkedValue === '0' || checkedValue.toLowerCase() === 'all') {
+          return;
+        }
+
+        const displayValue = getRadioFilterParamDisplayValue($, checkedRadio);
+        const tagType = fieldType === 'radio' ? 'radio' : 'select';
+        const tagHtml = buildFilterParamTagHtml(tagType, name, displayValue, filterTitle, paramType, $filterModule);
+
+        appendFilterParamTagHtml($, $tagsContainer, tagHtml, name, displayValue);
+        return;
+      }
+
+      if (type === 'select' || filterType === 'divi-checkboxsingle' || $filterItem.find('select').length > 0) {
+        if (!val || val.toLowerCase() === 'all' || val === '0' || val.trim() === '') {
+          return;
+        }
+
+        const $select = $filterItem.find('select').first();
+        if ($select.length > 0) {
+          const selectedVal = String($select.val() || '').trim();
+          const isUnselected = typeof window.dafIsUnselectedFilterValue === 'function'
+            ? window.dafIsUnselectedFilterValue(selectedVal)
+            : (selectedVal === '' || selectedVal === '0' || selectedVal.toLowerCase() === 'all');
+          if (isUnselected) {
+            return;
+          }
+          const $option = $select.find('option[value="' + val.replace(/\"/g, '\\"') + '"]');
+          if ($option.length > 0 && $option.is(':selected')) {
+            const displayValue = $option.text().trim() || val;
+            appendFilterParamTagHtml($, $tagsContainer, buildFilterParamTagHtml('select', name, displayValue, filterTitle, paramType, $filterModule), name, displayValue);
           }
         }
-      } else if (type === 'text' || type === 'meta') {
-        // Text input
+        return;
+      }
+
+      if (type === 'text' || type === 'meta') {
         const $textInput = $filterItem.find('input[type="text"], input[type="search"]').first();
         if ($textInput.length > 0 && $textInput.val() === val) {
-          divi_filter_params('text', name, val, filterTitle, 'yes_title', '', '');
+          appendFilterParamTagHtml($, $tagsContainer, buildFilterParamTagHtml(type, name, val, filterTitle, paramType, $filterModule), name, val);
         }
       }
     });
@@ -3280,6 +4306,8 @@ function initDiviAjaxFilter() {
   
   loopLog('state', 'init', 'Event listeners setup complete');
 
+  setupLoopBuilderOrderBy();
+
     // Debounce helper
   function debounce(fn, wait) {
     let t; return function(...args){ clearTimeout(t); t = setTimeout(() => fn.apply(this,args), wait); };
@@ -3333,9 +4361,32 @@ function initDiviAjaxFilter() {
   // Call this once after binding the generic change handlers:
   watchRangeInputs();
 
+  function dmachLiveSearchOwnsTyping(input) {
+    if (!input) {
+      return false;
+    }
+    if (input.getAttribute('data-dmach-delegate-filter-to-live') === '1') {
+      return true;
+    }
+    if (input.getAttribute('data-dmach-ts-live')) {
+      return true;
+    }
+    if (
+      input.closest('.dmach-live-search-scope[data-dmach-live-search="1"]') &&
+      input.getAttribute('data-dmach-ts-live')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function watchSearchInputs() {
     const searchInputs = filterRoot.querySelectorAll('input[data-filtertype="textsearch"]');
     searchInputs.forEach(input => {
+      if (dmachLiveSearchOwnsTyping(input)) {
+        loopLog('state', 'init', 'Skipping legacy search keyup — live search owns this input');
+        return;
+      }
       const searchDelay = parseInt(input.dataset.searchdelay || '2000', 10);
       const debouncedSearch = debounce(applyFromUI, searchDelay);
 
@@ -3492,17 +4543,52 @@ function initDiviAjaxFilter() {
     handleConditionalField(null);
   }
 
+  /**
+   * Reset an ionRangeSlider-backed input to the full min–max range.
+   * Mirrors archive reset in divi-filter.js: set options.from/to then reset/update.
+   */
+  const resetIonRangeSliderInput = (el) => {
+    const $ = window.jQuery;
+    if ($) {
+      const inst = $(el).data('ionRangeSlider');
+      if (inst && inst.options) {
+        inst.options.from = inst.options.min;
+        inst.options.to = inst.options.max;
+        if (typeof inst.reset === 'function') {
+          inst.reset();
+          return;
+        }
+        if (typeof inst.update === 'function') {
+          inst.update({ from: inst.options.min, to: inst.options.max });
+          return;
+        }
+      }
+    }
+    const min = parseFloat(el.getAttribute('data-min'));
+    const max = parseFloat(el.getAttribute('data-max'));
+    if (!Number.isNaN(min) && !Number.isNaN(max)) {
+      el.value = `${min};${max}`;
+    } else {
+      el.value = '';
+    }
+  };
+
+  const isRangeFilterInput = (el) => {
+    if (el.classList.contains('js-range-slider')) return true;
+    const ft = el.dataset.filtertype || '';
+    const field = el.dataset.field_type || '';
+    return ft === 'rangeslider' || field === 'range';
+  };
+
   // Reset -> clear UI + re-apply base (no filters)
   const clearUI = () => {
     filterRoot.querySelectorAll('.divi-acf').forEach(el => {
+      if (isRangeFilterInput(el)) {
+        resetIonRangeSliderInput(el);
+        return;
+      }
       if (el.tagName === 'SELECT') el.value = '';
       if (el.type === 'text') el.value = '';
-      if (el.classList.contains('js-range-slider')) {
-        const inst = window.jQuery && window.jQuery(el).data('ionRangeSlider');
-        if (inst && typeof inst.reset === 'function') inst.reset();
-        // if no instance, clear value anyway
-        el.value = '';
-      }
       if (el.type === 'radio' || el.type === 'checkbox') {
         const list = el.closest('.et_pb_contact_field_options_list');
         if (list) {
@@ -3545,7 +4631,7 @@ function initDiviAjaxFilter() {
       currentUrl.searchParams.delete('filter');
       const allParams = Array.from(currentUrl.searchParams.keys());
       allParams.forEach(key => {
-        if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== 'daf_debug') {
+        if (key !== 'page_id' && key !== 'p' && key !== 'post_type' && key !== 'divi_ajax_filter_debug') {
           currentUrl.searchParams.delete(key);
         }
       });
@@ -3555,10 +4641,22 @@ function initDiviAjaxFilter() {
     }
   });
 
-  // Optional: if URL has ?filter=true&product_price=2;8 etc, initialize controls then apply
+  // Optional: if URL has ?filter=true&product_price=2;8 or orderby=... etc, initialize controls then apply
   try {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('filter') === 'true') {
+    const hasFilterParams = params.get('filter') === 'true';
+    const hasOrderByParams = !!params.get('orderby');
+    const urlInitSkipKeys = new Set(['filter', 'orderby', 'sortasc', 'sorttype', 'daf_debug', 'page_id', 'p', 'post_type', loopId]);
+    const hasRealFilterParams = Array.from(params.keys()).some((key) => {
+      if (urlInitSkipKeys.has(key)) {
+        return false;
+      }
+      const value = String(params.get(key) || '').trim();
+      return value !== '' && value !== '0' && value.toLowerCase() !== 'all';
+    });
+    initOrderByFromUrl(params);
+
+    if (hasFilterParams && hasRealFilterParams) {
       filterRoot.querySelectorAll('.divi-acf').forEach(el => {
         const name = el.dataset.name;
         if (!name) return;
@@ -3576,10 +4674,20 @@ function initDiviAjaxFilter() {
         const filterType = el.dataset.filtertype || '';
         
         if (el.tagName === 'SELECT' || el.type === 'text') {
-          el.value = qv;
+          if (el.tagName === 'SELECT' && el.multiple) {
+            const values = qv.split(/[|,]/).map((v) => v.trim()).filter(Boolean);
+            Array.from(el.options).forEach((opt) => {
+              opt.selected = values.indexOf(opt.value) !== -1;
+            });
+            if (window.jQuery && window.jQuery(el).data('select2')) {
+              window.jQuery(el).val(values).trigger('change.select2');
+            }
+          } else {
+            el.value = qv;
+          }
           
           if (el.tagName === 'SELECT') {
-            const selectedOption = el.querySelector(`option[value="${qv}"]`);
+            const selectedOption = el.querySelector(`option[value="${qv}"]`) || el.querySelector('option:checked');
             const displayValue = selectedOption ? selectedOption.textContent : qv;
             if (typeof divi_filter_params === 'function') {
               divi_filter_params('select', name, displayValue, filterTitle, 'yes_title', '', '');
@@ -3608,9 +4716,10 @@ function initDiviAjaxFilter() {
         } else if (filterType === 'divi-checkboxmulti' || filterType === 'divi-checkboxsingle') {
           const list = el.closest('.et_pb_contact_field_options_list');
           if (list) {
-            const values = qv.split(',');
+            // "|" = AND across groups, "," = OR within a group (classic DAF)
+            const values = qv.split(/[|,]/).map((v) => v.trim()).filter(Boolean);
             values.forEach(val => {
-              const input = list.querySelector(`input[value="${val}"]`);
+              const input = list.querySelector(`input[value="${CSS.escape ? CSS.escape(val) : val}"]`);
               if (input) {
                 input.checked = true;
                 const label = input.closest('label')?.querySelector('.radio-label');
@@ -3624,6 +4733,8 @@ function initDiviAjaxFilter() {
         }
       });
       
+      applyFromUI(false);
+    } else if (hasOrderByParams || hasFilterParams) {
       applyFromUI(false);
     }
   } catch(_){}

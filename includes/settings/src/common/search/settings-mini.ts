@@ -24,12 +24,28 @@ function pathToSlug(path: string) {
   return isIndex ? maybeDir : file.replace(/\.(jsx|tsx)$/i, '')
 }
 
+function isBodycommerceHubSearchDisabled(win: Window & Record<string, unknown>) {
+  const obj = win.diviEngineSettingsObject as { bodycommerceHubEnabled?: boolean } | undefined
+  return obj?.bodycommerceHubEnabled === false
+}
+
+function skipBodycommerceDocsWhenClassic(
+  win: Window & Record<string, unknown>,
+  payload: { pageKey?: string; pluginSlug?: string },
+) {
+  if (!isBodycommerceHubSearchDisabled(win)) return false
+  if (payload.pageKey === 'divi-bodycommerce' || payload.pageKey === 'divi-bodycommerce-mods') return true
+  if (payload.pluginSlug === 'divi-bodycommerce' || payload.pluginSlug === 'divi-bodycommerce-mods') return true
+  return false
+}
+
 export function collectSettingsDocs(): SettingDoc[] {
   const docs: SettingDoc[] = []
   const seenIds = new Set<string>()
   
   // 1. Collect from bundled pages (via import.meta.glob)
   const pageModules = import.meta.glob('../../specific/pages/**/*.{jsx,tsx}', { eager: true }) as Record<string, any>
+  const win = typeof window !== 'undefined' ? (window as Window & Record<string, unknown>) : null
   for (const [path, mod] of Object.entries(pageModules)) {
     const pageKey = pathToSlug(path)
     const arr: any[] | undefined = mod?.settingsIndex || mod?.SETTINGS_INDEX
@@ -37,6 +53,7 @@ export function collectSettingsDocs(): SettingDoc[] {
     for (const item of arr) {
       const _id = `${pageKey}:${item.sectionKey || ''}:${item.fieldId || item.label}`
       if (seenIds.has(_id)) continue
+      if (win && skipBodycommerceDocsWhenClassic(win, { pageKey, pluginSlug: item.pluginSlug })) continue
       seenIds.add(_id)
       docs.push({
         _id,
@@ -64,6 +81,7 @@ export function collectSettingsDocs(): SettingDoc[] {
       const pageKey = item.pluginSlug || 'unknown'
       const _id = `${pageKey}:${item.sectionKey || ''}:${item.fieldId || item.label}`
       if (seenIds.has(_id)) continue
+      if (typeof window !== 'undefined' && skipBodycommerceDocsWhenClassic(window as Window & Record<string, unknown>, { pageKey, pluginSlug: item.pluginSlug })) continue
       seenIds.add(_id)
       docs.push({
         _id,

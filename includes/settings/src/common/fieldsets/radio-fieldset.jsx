@@ -1,7 +1,7 @@
 // common/fieldsets/radio-fieldset.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { HelpModal } from '@/common/components/help-modal'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
 
@@ -131,7 +131,7 @@ export function RadioFieldset({
                   className={`rounded border ${checked
                     ? 'border-indigo-600 dark:border-indigo-500'
                     : 'border-gray-200 dark:border-neutral-700'}`}
-                  style={{ width: 48, height: 48, objectFit: 'cover' }}
+                  style={{ width: 48, height: 48, objectFit: 'contain' }}
                 />
               )}
               {opt.label && (
@@ -303,11 +303,10 @@ export function RadioFieldset({
         {label && (
           <Label>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
       </div>
-      {description && <Description>{description}</Description>}
 
       {type === 'image'
         ? renderImage()

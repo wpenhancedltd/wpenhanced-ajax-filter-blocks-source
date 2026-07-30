@@ -9,6 +9,7 @@ import {
     FlexItem,
     Disabled,
 } from '@wordpress/components';
+import { useEffect } from '@wordpress/element';
 
 import localeOptions from '../../../../../../divi/divi-5/server/Modules/FilterPostsItem/languages.json';
 import blockJSON from './../../block.json';
@@ -29,6 +30,7 @@ export default function LayoutOptions({
         dateFormat,
         datePlaceholder,
         dateDisable,
+        dateIncludePresets,
         dateLocale,
         rangeType,
         swatches,
@@ -47,7 +49,15 @@ export default function LayoutOptions({
             value: 'radio',
         },
     ];
+    if (filter === 'published_date') {
+        selectOptions.length = 0;
+        selectOptions.push({
+            label: __('Date/Date Range Picker', 'divi-ajax-filter'),
+            value: 'date_range',
+        });
+    }
     if (
+        filter !== 'published_date' &&
         filter !== 'search' &&
         filter !== 'posttypes' &&
         filter !== 'acf_map' &&
@@ -69,6 +79,12 @@ export default function LayoutOptions({
         });
     }
 
+    useEffect(() => {
+        if (filter === 'published_date' && filterType !== 'date_range') {
+            setAttributes({ filterType: 'date_range' });
+        }
+    }, [filter, filterType, setAttributes]);
+
     const localeOptionsParse = (localeOptions) => {
         return Object.entries(localeOptions).map(([key, value]) => ({
             value: key,
@@ -84,6 +100,8 @@ export default function LayoutOptions({
             dateFormat !== blockJSON.attributes.dateFormat.default ||
             datePlaceholder !== blockJSON.attributes.datePlaceholder.default ||
             dateDisable !== blockJSON.attributes.dateDisable.default ||
+            dateIncludePresets !==
+                blockJSON.attributes.dateIncludePresets.default ||
             dateLocale !== blockJSON.attributes.dateLocale.default ||
             rangeType !== blockJSON.attributes.rangeType.default ||
             swatches !== blockJSON.attributes.swatches.default ||
@@ -104,6 +122,8 @@ export default function LayoutOptions({
             dateFormat: blockJSON.attributes.dateFormat.default,
             datePlaceholder: blockJSON.attributes.datePlaceholder.default,
             dateDisable: blockJSON.attributes.dateDisable.default,
+            dateIncludePresets:
+                blockJSON.attributes.dateIncludePresets.default,
             dateLocale: blockJSON.attributes.dateLocale.default,
             rangeType: blockJSON.attributes.rangeType.default,
             swatches: blockJSON.attributes.swatches.default,
@@ -157,8 +177,8 @@ export default function LayoutOptions({
             {((filter !== 'productprice' &&
                 filter !== 'search' &&
                 filter !== 'acf_map') ||
-                filterType === 'date_range' ||
-                swatches) && (
+                swatches) &&
+                filterType !== 'date_range' && (
                 <>
                     <p className='customize-control-title-wrapper'>
                         <strong>
@@ -239,6 +259,46 @@ export default function LayoutOptions({
                             <ToggleControl
                                 checked={dateSingle}
                                 onChange={onChangeToggleControl('dateSingle')}
+                                __nextHasNoMarginBottom={true}
+                            />
+                        </FlexItem>
+                    </Flex>
+
+                    <Flex
+                        direction='column'
+                        gap='8px'
+                        style={{ marginBottom: '16px' }}
+                        justify='flex-start'
+                    >
+                        <FlexItem isBlock={true}>
+                            <Flex justify='space-between' align='center'>
+                                <span>
+                                    {__(
+                                        'Include Presets?',
+                                        'divi-ajax-filter'
+                                    )}
+                                </span>
+                                <Tooltip
+                                    text={__(
+                                        'Enable this to show quick preset ranges like Today, Last 7 days, This month, and All time in the date picker.',
+                                        'divi-ajax-filter'
+                                    )}
+                                >
+                                    <span
+                                        className='dashicons dashicons-editor-help'
+                                        style={{
+                                            cursor: 'pointer',
+                                        }}
+                                    />
+                                </Tooltip>
+                            </Flex>
+                        </FlexItem>
+                        <FlexItem style={{ maxWidth: '32px' }}>
+                            <ToggleControl
+                                checked={dateIncludePresets}
+                                onChange={onChangeToggleControl(
+                                    'dateIncludePresets'
+                                )}
                                 __nextHasNoMarginBottom={true}
                             />
                         </FlexItem>
@@ -578,7 +638,7 @@ export default function LayoutOptions({
                 </strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__(
                                 'Show Filter Parameters',
@@ -601,7 +661,7 @@ export default function LayoutOptions({
             </p>
 
             {applyFilters(
-                'daf_fpi_show_filter_parameters_control',
+                'divi_ajax_filter_fpi_show_filter_parameters_control',
                 <SelectControl
                     value={showParamaters}
                     options={[

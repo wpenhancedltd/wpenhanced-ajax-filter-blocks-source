@@ -22,7 +22,7 @@ export default function ExcludeTermsTab({
     products,
     toggleProduct,
 }) {
-    const isWooActive = window.baf_global_data?.isWooActive || false;
+    const isWooActive = window.divi_ajax_filter_global_data?.isWooActive || false;
     
     const {
         postExcludeCategories,
@@ -220,7 +220,7 @@ export default function ExcludeTermsTab({
                 <strong>{__('Exclude ACF Field', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Exclude ACF Field', 'divi-ajax-filter')}
                         />
@@ -239,7 +239,7 @@ export default function ExcludeTermsTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_post_exclude_acf_name_control',
+                'divi_ajax_filter_al_post_exclude_acf_name_control',
                 renderSelect(
                     '',
                     postExcludeACFName,
@@ -250,20 +250,20 @@ export default function ExcludeTermsTab({
             )}
             {postExcludeACFName &&
                 postExcludeACFName !== 'none' &&
-                applyFilters('daf_al_post_exclude_acf_value_control', null, {
+                applyFilters('divi_ajax_filter_al_post_exclude_acf_value_control', null, {
                     postExcludeACFValue,
                     setAttributes,
                 })}
 
             {applyFilters(
-                'daf_al_exclude_terms_and_logic_control',
+                'divi_ajax_filter_al_exclude_terms_and_logic_control',
                 <Flex direction='column' gap='8px' style={{ marginBottom: '16px' }}>
                     <FlexItem style={{ maxWidth: '100%' }}>
                         <Flex justify='space-between' align='center'>
                             <span>{__('Use AND Logic', 'divi-ajax-filter')}</span>
                             <div>
                                 {applyFilters(
-                                    'daf_upgrade_to_pro_control',
+                                    'divi_ajax_filter_upgrade_to_pro_control',
                                     <UpgradeToPro title={__('Term AND Logic', 'divi-ajax-filter')} />
                                 )}
                                 <Tooltip text={__('Stricter exclusion - posts must NOT match ALL terms.', 'divi-ajax-filter')}>

@@ -1,7 +1,7 @@
 // common/fieldsets/select-fieldset.jsx
 import React, { useId, useRef, useEffect } from 'react'
 import { HelpModal } from '@/common/components/help-modal'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { Select } from '@/common/components/select'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
@@ -17,6 +17,7 @@ export function SelectFieldset({
   id,
   showIf,             // optional: rule object/function
   resetOnHide,        // optional: true => undefined, or concrete default (e.g., "none")
+  defaultValue,       // Classic `std` when saved value is empty (e.g. position "right")
   mountWhenHidden = true,    // optional: keep mounted but hidden/disabled
   className,
   ...props
@@ -37,7 +38,34 @@ export function SelectFieldset({
   // - Else empty string
   const ctxValue = id ? values?.[id] : undefined
   const isControlled = value !== undefined
-  const currentValue = isControlled ? value : (ctxValue ?? '')
+  const optionValues = React.useMemo(
+    () => new Set(options.map((opt) => String(opt.value ?? opt.label))),
+    [options],
+  )
+
+  const rawValue = isControlled ? value : ctxValue
+  let currentValue =
+    rawValue != null && String(rawValue).trim() !== ''
+      ? String(rawValue)
+      : defaultValue != null && String(defaultValue).trim() !== ''
+        ? String(defaultValue)
+        : ''
+
+  if (currentValue && !optionValues.has(currentValue) && defaultValue != null && String(defaultValue).trim() !== '') {
+    currentValue = String(defaultValue)
+  }
+
+  // Correct legacy bad values (e.g. 0 from absint) so save uses Classic std like "fade".
+  useEffect(() => {
+    if (!id || isControlled || defaultValue == null || String(defaultValue).trim() === '') {
+      return
+    }
+    const str = rawValue != null ? String(rawValue).trim() : ''
+    const fallback = String(defaultValue)
+    if (!str || !optionValues.has(str)) {
+      setValue(id, fallback)
+    }
+  }, [id, rawValue, defaultValue, optionValues, isControlled, setValue])
 
   // When visibility flips from true -> false, optionally reset value
   useEffect(() => {
@@ -62,12 +90,10 @@ export function SelectFieldset({
         {label && (
           <Label htmlFor={selectId}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
       </div>
-
-      {description && <Description>{description}</Description>}
 
       <Select
         id={selectId}

@@ -110,7 +110,7 @@ export default function TaxonomySettings({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_fpi_taxonomy_filter_type_control',
+                'divi_ajax_filter_fpi_taxonomy_filter_type_control',
                 <SelectControl
                     value={filterTaxonomyType}
                     options={[
@@ -152,7 +152,7 @@ export default function TaxonomySettings({
             )}
 
             {applyFilters(
-                'daf_fpi_taxonomy_filter_type_parent_term_control',
+                'divi_ajax_filter_fpi_taxonomy_filter_type_parent_term_control',
                 null,
                 {
                     filterTaxonomyParentTerm,
@@ -252,16 +252,16 @@ export default function TaxonomySettings({
                             <Flex justify='space-between' align='center'>
                                 <span>
                                     {__(
-                                        'Collapsible Sub Categories?',
+                                        'Collapsible Sub Terms?',
                                         'divi-ajax-filter'
                                     )}
                                 </span>
                                 <div>
                                     {applyFilters(
-                                        'daf_upgrade_to_pro_control',
+                                        'divi_ajax_filter_upgrade_to_pro_control',
                                         <UpgradeToPro
                                             title={__(
-                                                'Collapsible Sub Categories?',
+                                                'Collapsible Sub Terms?',
                                                 'divi-ajax-filter'
                                             )}
                                         />
@@ -284,7 +284,7 @@ export default function TaxonomySettings({
                         </FlexItem>
                         <FlexItem style={{ maxWidth: '32px' }}>
                             {applyFilters(
-                                'daf_fpi_taxonomy_collapsible_categories_control',
+                                'divi_ajax_filter_fpi_taxonomy_collapsible_categories_control',
                                 <ToggleControl
                                     checked={false}
                                     onChange={onChangeToggleControl(
@@ -302,7 +302,7 @@ export default function TaxonomySettings({
                     </Flex>
 
                     {applyFilters(
-                        'daf_fpi_taxonomy_disable_parent_filter_sub_category_enable_control',
+                        'divi_ajax_filter_fpi_taxonomy_disable_parent_filter_sub_category_enable_control',
                         null,
                         {
                             filterTaxonomyCollapsibleCategories,

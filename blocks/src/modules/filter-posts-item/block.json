@@ -84,6 +84,10 @@
             "type": "string",
             "default": "none"
         },
+        "dateIncludePresets": {
+            "type": "boolean",
+            "default": false
+        },
         "dateLocale": {
             "type": "string",
             "default": "en-GB"
@@ -135,6 +139,10 @@
         "multipleRelation": {
             "type": "string",
             "default": "or"
+        },
+        "deselectParentOnChild": {
+            "type": "boolean",
+            "default": false
         },
         "radioApperance": {
             "type": "string",
@@ -263,6 +271,10 @@
         "selectFirstOptionText": {
             "type": "string",
             "default": "-- Select Option --"
+        },
+        "selectDisplayMode": {
+            "type": "string",
+            "default": "single"
         },
         "rangeHideMinMaxLabels": {
             "type": "boolean",
@@ -427,6 +439,10 @@
         "searchMakeNumber": {
             "type": "boolean",
             "default": false
+        },
+        "searchBrowserAutocomplete": {
+            "type": "boolean",
+            "default": true
         },
         "searchTypingDelay": {
             "type": "number",

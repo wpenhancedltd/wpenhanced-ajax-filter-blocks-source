@@ -1,5 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import { PanelBody, ToggleControl, TextControl, Tooltip, Flex, FlexItem } from '@wordpress/components';
+import { PanelBody, ToggleControl, TextControl, SelectControl, Tooltip, Flex, FlexItem } from '@wordpress/components';
 import blockJSON from './../../block.json';
 import ResetPanel from '../../../global/ResetPanel';
 
@@ -8,7 +8,7 @@ export default function SelectSettings({
     setAttributes,
     onChangeToggleControl,
 }) {
-    const { selectEnableSelect2, selectFirstOptionText } = attributes;
+    const { selectEnableSelect2, selectFirstOptionText, selectDisplayMode } = attributes;
 
     const resetSettings = () => {
         setAttributes({
@@ -16,6 +16,8 @@ export default function SelectSettings({
                 blockJSON.attributes.selectEnableSelect2.default,
             selectFirstOptionText:
                 blockJSON.attributes.selectFirstOptionText.default,
+            selectDisplayMode:
+                blockJSON.attributes.selectDisplayMode.default,
         });
     };
     const isDifferentFromDefault = () => {
@@ -23,7 +25,9 @@ export default function SelectSettings({
             selectEnableSelect2 !==
                 blockJSON.attributes.selectEnableSelect2.default ||
             selectFirstOptionText !==
-                blockJSON.attributes.selectFirstOptionText.default
+                blockJSON.attributes.selectFirstOptionText.default ||
+            selectDisplayMode !==
+                blockJSON.attributes.selectDisplayMode.default
         );
     };
     return (
@@ -84,6 +88,33 @@ export default function SelectSettings({
                 value={selectFirstOptionText}
                 onChange={(value) =>
                     setAttributes({ selectFirstOptionText: value })
+                }
+                __nextHasNoMarginBottom={true}
+                __next40pxDefaultSize={true}
+            />
+
+            <p className='customize-control-title-wrapper'>
+                <strong>{__('Selection mode', 'divi-ajax-filter')}</strong>
+                <Tooltip
+                    text={__(
+                        'Choose single dropdown or multiselect list. Multiselect is only available when the underlying field supports multiple values.',
+                        'divi-ajax-filter'
+                    )}
+                >
+                    <span
+                        className='dashicons dashicons-editor-help'
+                        style={{ cursor: 'pointer', marginLeft: '5px' }}
+                    ></span>
+                </Tooltip>
+            </p>
+            <SelectControl
+                value={selectDisplayMode || 'single'}
+                options={[
+                    { label: __('Single', 'divi-ajax-filter'), value: 'single' },
+                    { label: __('Multiselect', 'divi-ajax-filter'), value: 'multiselect' },
+                ]}
+                onChange={(value) =>
+                    setAttributes({ selectDisplayMode: value || 'single' })
                 }
                 __nextHasNoMarginBottom={true}
                 __next40pxDefaultSize={true}

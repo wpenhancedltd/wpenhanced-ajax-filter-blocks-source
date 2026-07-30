@@ -19,7 +19,7 @@ export default function GeneralTab({
     onChangeToggleControl,
     renderSelect,
 }) {
-    const isWooActive = window.baf_global_data?.isWooActive || false;
+    const isWooActive = window.divi_ajax_filter_global_data?.isWooActive || false;
     
     const {
         postStatus,
@@ -292,14 +292,14 @@ export default function GeneralTab({
                     />
 
                     {applyFilters(
-                        'daf_al_on_sale_control',
+                        'divi_ajax_filter_al_on_sale_control',
                         <Flex direction='column' gap='8px' style={{ marginBottom: '16px' }}>
                             <FlexItem style={{ maxWidth: '100%' }}>
                                 <Flex justify='space-between' align='center'>
                                     <span>{__('Show Only On Sale Products', 'divi-ajax-filter')}</span>
                                     <div>
                                         {applyFilters(
-                                            'daf_upgrade_to_pro_control',
+                                            'divi_ajax_filter_upgrade_to_pro_control',
                                             <UpgradeToPro title={__('On Sale Filter', 'divi-ajax-filter')} />
                                         )}
                                         <Tooltip text={__('Display only products currently on sale.', 'divi-ajax-filter')}>
@@ -321,14 +321,14 @@ export default function GeneralTab({
                     )}
 
                     {applyFilters(
-                        'daf_al_featured_products_control',
+                        'divi_ajax_filter_al_featured_products_control',
                         <Flex direction='column' gap='8px' style={{ marginBottom: '16px' }}>
                             <FlexItem style={{ maxWidth: '100%' }}>
                                 <Flex justify='space-between' align='center'>
                                     <span>{__('Show Only Featured Products', 'divi-ajax-filter')}</span>
                                     <div>
                                         {applyFilters(
-                                            'daf_upgrade_to_pro_control',
+                                            'divi_ajax_filter_upgrade_to_pro_control',
                                             <UpgradeToPro title={__('Featured Products Filter', 'divi-ajax-filter')} />
                                         )}
                                         <Tooltip text={__('Display only products marked as featured.', 'divi-ajax-filter')}>
@@ -364,7 +364,7 @@ export default function GeneralTab({
                                 ></span>
                             </Tooltip>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Minimum Rating', 'divi-ajax-filter')}
                                 />
@@ -372,7 +372,7 @@ export default function GeneralTab({
                         </strong>
                     </p>
                     {applyFilters(
-                        'daf_al_rating_min_control',
+                        'divi_ajax_filter_al_rating_min_control',
                         <SelectControl
                             value="pro_only"
                             options={[
@@ -393,7 +393,7 @@ export default function GeneralTab({
                         <strong>{__('Min Price', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Min Price', 'divi-ajax-filter')}
                                 />
@@ -412,7 +412,7 @@ export default function GeneralTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_price_range_min_control',
+                        'divi_ajax_filter_al_price_range_min_control',
                         <TextControl
                             value={priceRangeMin}
                             onChange={() => {}}
@@ -428,7 +428,7 @@ export default function GeneralTab({
                         <strong>{__('Max Price', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Max Price', 'divi-ajax-filter')}
                                 />
@@ -447,7 +447,7 @@ export default function GeneralTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_price_range_max_control',
+                        'divi_ajax_filter_al_price_range_max_control',
                         <TextControl
                             value={priceRangeMax}
                             onChange={() => {}}
@@ -465,7 +465,7 @@ export default function GeneralTab({
                 <strong>{__('Filter by Authors', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Filter by Authors', 'divi-ajax-filter')}
                         />
@@ -484,7 +484,7 @@ export default function GeneralTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_author_filter_control',
+                'divi_ajax_filter_al_author_filter_control',
                 <SelectControl
                     value="pro_only"
                     options={[
@@ -507,7 +507,7 @@ export default function GeneralTab({
                         <strong>{__('Product Type', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Product Type', 'divi-ajax-filter')}
                                 />
@@ -526,7 +526,7 @@ export default function GeneralTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_product_type_control',
+                        'divi_ajax_filter_al_product_type_control',
                         <SelectControl
                             value="pro_only"
                             options={[
@@ -544,7 +544,7 @@ export default function GeneralTab({
                         <strong>{__('Recently Purchased', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Recently Purchased', 'divi-ajax-filter')}
                                 />
@@ -563,7 +563,7 @@ export default function GeneralTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_recently_purchased_control',
+                        'divi_ajax_filter_al_recently_purchased_control',
                         <ToggleControl
                             checked={recentlyPurchased}
                             onChange={() => {}}
@@ -577,7 +577,7 @@ export default function GeneralTab({
                         <strong>{__('Days', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Days', 'divi-ajax-filter')}
                                 />
@@ -596,7 +596,7 @@ export default function GeneralTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_recently_purchased_days_control',
+                        'divi_ajax_filter_al_recently_purchased_days_control',
                         <TextControl
                             value={recentlyPurchasedDays}
                             onChange={() => {}}
@@ -613,7 +613,7 @@ export default function GeneralTab({
                 <strong>{__('Offset', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Offset', 'divi-ajax-filter')}
                         />
@@ -632,7 +632,7 @@ export default function GeneralTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_post_offset_control',
+                'divi_ajax_filter_al_post_offset_control',
                 <TextControl
                     value={postOffset}
                     onChange={(value) =>
@@ -649,7 +649,7 @@ export default function GeneralTab({
                 <strong>{__('Sticky Posts', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Sticky Posts', 'divi-ajax-filter')}
                         />
@@ -668,7 +668,7 @@ export default function GeneralTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_sticky_posts_behavior_control',
+                'divi_ajax_filter_al_sticky_posts_behavior_control',
                 <SelectControl
                     value="pro_only"
                     options={[
@@ -697,7 +697,7 @@ export default function GeneralTab({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_al_display_type_control',
+                'divi_ajax_filter_al_display_type_control',
                 <SelectControl
                     value={displayType}
                     options={[
@@ -761,7 +761,7 @@ export default function GeneralTab({
                 { displayType, setAttributes }
             )}
 
-            {applyFilters('daf_al_related_post_content_control', null, {
+            {applyFilters('divi_ajax_filter_al_related_post_content_control', null, {
                 displayType,
                 relatedPostContent,
                 setAttributes,

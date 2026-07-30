@@ -1,12 +1,28 @@
 // Import shared filter UI components
-import { initAllFilterUI } from './common/filter-ui.js';
+import { initAllFilterUI, applyCollapsibleInitialState } from './common/filter-ui.js';
+import { dafEnsureLoopScopeId } from './common/loop-scope.js';
+
+console.log('divi-filter.js loaded');
+
+function dafIsGoogleMapsReady() {
+  return typeof google !== 'undefined'
+    && google.maps
+    && google.maps.event
+    && typeof google.maps.event.addDomListener === 'function'
+    && typeof google.maps.Map === 'function';
+}
 
 var reset_filter_clicked = false;
 var page_clicked = false;
 var order_changed = false;
 var is_first_load = true;
 var is_filtering = false;
+var dafGetCountInFlight = false;
 var filter_ajax_request;
+var is_count_requesting = false;
+var count_ajax_request;
+var dafExplicitSearchClickAt = 0;
+var DAF_EXPLICIT_SEARCH_CLICK_DEDUPE_MS = 400;
 var filter_by_address = false;
 var dafSubmitTriggered = false;
 var dafSubmitTriggerSource = '';
@@ -115,6 +131,222 @@ window.dafRunInlineJs = window.dafRunInlineJs || function(jsPayload) {
   }
 };
 
+window.dafJqueryFromPostsHtml = window.dafJqueryFromPostsHtml || function(postsHtml, keepScripts) {
+  if (typeof jQuery === 'undefined') {
+    return null;
+  }
+  if (postsHtml == null) {
+    return jQuery();
+  }
+  var html = typeof postsHtml === 'string' ? postsHtml : String(postsHtml);
+  html = html.replace(/^\uFEFF/, '').trim();
+  if (!html) {
+    return jQuery();
+  }
+  var parsed = jQuery.parseHTML(html, document, !!keepScripts);
+  if (!parsed || !parsed.length) {
+    return jQuery();
+  }
+  return jQuery(parsed);
+};
+
+window.dafEnsureFilterLoopContainer = window.dafEnsureFilterLoopContainer || function($loop) {
+  if (!$loop || !$loop.length) {
+    return jQuery();
+  }
+
+  var $container = $loop.children('.divi-filter-loop-container').first();
+  if ($container.length) {
+    return $container;
+  }
+
+  var desk = $loop.attr('data-columnscount') || '3';
+  var tab = $loop.attr('data-columns-tablet') || $loop.attr('data-masonry-columns-tablet') || '2';
+  var mob = $loop.attr('data-columns-mobile') || $loop.attr('data-masonry-columns-mobile') || '1';
+
+  $container = jQuery(
+    '<div class="divi-filter-loop-container default-layout col-desk-' + desk + ' col-tab-' + tab + ' col-mob-' + mob + '"></div>'
+  );
+  $loop.append($container);
+  return $container;
+};
+
+window.dafEnsureSlick = window.dafEnsureSlick || function(callback) {
+  var done = (typeof callback === 'function') ? callback : function() {};
+  if (typeof jQuery !== 'undefined' && typeof jQuery.fn.slick === 'function') {
+    done();
+    return;
+  }
+
+  var urls = (window.d5_filter_ajax_object && window.d5_filter_ajax_object.slick) ? window.d5_filter_ajax_object.slick : null;
+  if ((!urls || !urls.js) && typeof jQuery !== 'undefined') {
+    var existingScript = jQuery('script[src*="slick"]').first().attr('src');
+    if (existingScript) {
+      urls = { js: existingScript, css: '' };
+    }
+  }
+
+  if (!urls || !urls.js) {
+    if (window.console && typeof window.console.warn === 'function') {
+      console.warn('[DAF] Slick slider library is not loaded and no asset URL is available.');
+    }
+    return;
+  }
+
+  window.dafEnsureSlick.pending = window.dafEnsureSlick.pending || [];
+  window.dafEnsureSlick.pending.push(done);
+
+  if (window.dafEnsureSlick.loading) {
+    return;
+  }
+
+  window.dafEnsureSlick.loading = true;
+
+  var flushQueue = function(success) {
+    window.dafEnsureSlick.loading = false;
+    var queue = window.dafEnsureSlick.pending ? window.dafEnsureSlick.pending.slice() : [];
+    window.dafEnsureSlick.pending = [];
+    if (!success) {
+      return;
+    }
+    queue.forEach(function(fn) {
+      try {
+        fn();
+      } catch (err) {
+        if (window.console && typeof window.console.warn === 'function') {
+          console.warn('[DAF] Slick callback failed', err);
+        }
+      }
+    });
+  };
+
+  var loadJs = function() {
+    if (typeof jQuery !== 'undefined' && typeof jQuery.fn.slick === 'function') {
+      flushQueue(true);
+      return;
+    }
+    var script = document.createElement('script');
+    script.src = urls.js;
+    script.onload = function() {
+      flushQueue(typeof jQuery !== 'undefined' && typeof jQuery.fn.slick === 'function');
+    };
+    script.onerror = function() {
+      if (window.console && typeof window.console.warn === 'function') {
+        console.warn('[DAF] Failed to load Slick slider library.');
+      }
+      flushQueue(false);
+    };
+    document.head.appendChild(script);
+  };
+
+  if (urls.css && typeof jQuery !== 'undefined' && !jQuery('link[href*="slick"]').length) {
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = urls.css;
+    link.onload = loadJs;
+    link.onerror = loadJs;
+    document.head.appendChild(link);
+  } else {
+    loadJs();
+  }
+};
+
+window.dafInitMachGallerySliders = window.dafInitMachGallerySliders || function($scope) {
+  if (typeof jQuery === 'undefined' || typeof jQuery.fn.slick !== 'function') {
+    return;
+  }
+
+  var $root = ($scope && $scope.length) ? $scope : jQuery(document);
+  var $galleryVars = $root.find('.gallery_vars').first();
+  if (!$galleryVars.length) {
+    return;
+  }
+
+  var galleryVarsRaw = $galleryVars.attr('data-gallery_vars');
+  var galleryType = $galleryVars.attr('data-gallery_type');
+  if (!galleryVarsRaw) {
+    return;
+  }
+
+  galleryVarsRaw = galleryVarsRaw.replace(/,\s*$/, '');
+  galleryVarsRaw = galleryVarsRaw.replace(/,/g, ', ');
+  galleryVarsRaw = galleryVarsRaw.replace(/'/g, '"');
+  galleryVarsRaw = '{' + galleryVarsRaw + '}';
+
+  var galleryVars;
+  try {
+    galleryVars = JSON.parse(galleryVarsRaw);
+  } catch (err) {
+    if (window.console && typeof window.console.warn === 'function') {
+      console.warn('[DAF] Invalid gallery slider settings', err);
+    }
+    return;
+  }
+
+  $root.find('.et_pb_de_mach_acf_slider_containter').each(function() {
+    if (jQuery(this).hasClass('slick-initialized')) {
+      jQuery(this).slick('unslick');
+    }
+    jQuery(this).slick(galleryVars);
+  });
+
+  if (galleryType === 'gallery') {
+    var galleryNavRaw = $galleryVars.attr('data-gallery_nav');
+    if (!galleryNavRaw) {
+      return;
+    }
+    galleryNavRaw = galleryNavRaw.replace(/,\s*$/, '');
+    galleryNavRaw = galleryNavRaw.replace(/,/g, ', ');
+    galleryNavRaw = galleryNavRaw.replace(/'/g, '"');
+    galleryNavRaw = '{' + galleryNavRaw + '}';
+
+    var galleryNavVars;
+    try {
+      galleryNavVars = JSON.parse(galleryNavRaw);
+    } catch (err) {
+      return;
+    }
+    galleryNavVars.asNavFor = '.et_pb_de_mach_acf_slider_containter';
+    galleryNavVars.focusOnSelect = true;
+
+    $root.find('.et_pb_de_mach_acf_slider_containter_nav').each(function() {
+      if (jQuery(this).hasClass('slick-initialized')) {
+        jQuery(this).slick('unslick');
+      }
+      jQuery(this).slick(galleryNavVars);
+    });
+  }
+};
+
+window.dafNeedsSlickForFilterResponse = window.dafNeedsSlickForFilterResponse || function(data, $mainFilteredPosts) {
+  if ($mainFilteredPosts && $mainFilteredPosts.find('.gallery_vars').length > 0) {
+    return true;
+  }
+  if (data && data.inline_js && typeof data.inline_js === 'string') {
+    if (data.inline_js.indexOf('de_mach_gallery_slick_init') !== -1 || data.inline_js.indexOf('.slick(') !== -1) {
+      return true;
+    }
+  }
+  return false;
+};
+
+window.dafRunFilterInlineJs = window.dafRunFilterInlineJs || function(data) {
+  if (!data || !data.inline_js || typeof data.inline_js !== 'string') {
+    return;
+  }
+  if (window.dafRunInlineJs && typeof window.dafRunInlineJs === 'function') {
+    window.dafRunInlineJs(data.inline_js);
+    return;
+  }
+  try {
+    jQuery.globalEval(data.inline_js);
+  } catch (err) {
+    if (window.console && typeof window.console.warn === 'function') {
+      console.warn('DAF inline_js fallback execution failed', err);
+    }
+  }
+};
+
 var dafResolveClusterImagePath = function(rawPath) {
   var normalized = (typeof rawPath === 'string') ? rawPath : '';
   normalized = normalized.replace(/\\/g, '/');
@@ -153,6 +385,612 @@ var dafResolveClusterImagePath = function(rawPath) {
 
   return normalized;
 };
+
+var dafRemoveOrphanClusterIconOverlays = function(mapOrContainer) {
+  if (typeof jQuery === 'undefined') {
+    return;
+  }
+
+  var $scopes = jQuery();
+  if (mapOrContainer && typeof mapOrContainer.getDiv === 'function') {
+    var mapDiv = mapOrContainer.getDiv();
+    if (mapDiv) {
+      $scopes = $scopes.add(jQuery(mapDiv));
+      $scopes = $scopes.add(jQuery(mapDiv).closest('.et_pb_map_container'));
+    }
+  } else if (mapOrContainer && mapOrContainer.length) {
+    $scopes = $scopes.add(mapOrContainer);
+    $scopes = $scopes.add(mapOrContainer.closest('.et_pb_map_container'));
+  }
+
+  $scopes.each(function() {
+    var $scope = jQuery(this);
+    $scope.find('.daf-mc-cluster-icon').remove();
+    // Legacy cluster icons (before daf-mc-cluster-icon class) — numeric label on absolute DIV with background image.
+    $scope.find('div').each(function() {
+      var el = this;
+      var $el = jQuery(el);
+      if ($el.hasClass('daf-mc-cluster-icon') || $el.closest('.et_pb_map_pin').length) {
+        return;
+      }
+      if ($el.children('div, img').length) {
+        return;
+      }
+      var text = ($el.text() || '').trim();
+      if (!/^\d+$/.test(text)) {
+        return;
+      }
+      var style = el.style || {};
+      if (style.position === 'absolute' && style.backgroundImage && style.backgroundImage !== 'none') {
+        $el.remove();
+      }
+    });
+  });
+};
+
+var dafGetLiveClusterIconNodes = function(clusterer) {
+  var nodes = new Set();
+  if (!clusterer) {
+    return nodes;
+  }
+  var clusters = clusterer.clusters_ || [];
+  clusters.forEach(function(cluster) {
+    if (!cluster || !cluster.clusterIcon_) {
+      return;
+    }
+    var icon = cluster.clusterIcon_;
+    var div = icon.div_ || null;
+    if (div && div.nodeType === 1) {
+      nodes.add(div);
+    }
+  });
+  return nodes;
+};
+
+var dafPruneStaleClusterIconOverlays = function(mapOrContainer, clusterer) {
+  var liveNodes = dafGetLiveClusterIconNodes(clusterer);
+  var $scopes = jQuery();
+  if (mapOrContainer && mapOrContainer.getDiv) {
+    $scopes = $scopes.add(mapOrContainer.getDiv());
+  } else if (mapOrContainer && mapOrContainer.length) {
+    $scopes = $scopes.add(mapOrContainer);
+    $scopes = $scopes.add(mapOrContainer.closest('.et_pb_map_container'));
+  }
+
+  $scopes.each(function() {
+    var $scope = jQuery(this);
+    $scope.find('.daf-mc-cluster-icon').each(function() {
+      if (!liveNodes.has(this)) {
+        jQuery(this).remove();
+      }
+    });
+
+    // Legacy cluster icons (before daf-mc-cluster-icon class) — numeric label on absolute DIV with background image.
+    $scope.find('div').each(function() {
+      var el = this;
+      if (liveNodes.has(el)) {
+        return;
+      }
+      var $el = jQuery(el);
+      if ($el.hasClass('daf-mc-cluster-icon') || $el.closest('.et_pb_map_pin').length) {
+        return;
+      }
+      if ($el.children('div, img').length) {
+        return;
+      }
+      var text = ($el.text() || '').trim();
+      if (!/^\d+$/.test(text)) {
+        return;
+      }
+      var style = el.style || {};
+      if (style.position === 'absolute' && style.backgroundImage && style.backgroundImage !== 'none') {
+        $el.remove();
+      }
+    });
+  });
+};
+
+var dafClusterBoundsPixelSpan = function(cluster, mapInstance) {
+  if (!cluster || !mapInstance || typeof cluster.getBounds !== 'function') {
+    return null;
+  }
+  var bounds = cluster.getBounds();
+  if (!bounds || (typeof bounds.isEmpty === 'function' && bounds.isEmpty())) {
+    return null;
+  }
+  var projection = mapInstance.getProjection && mapInstance.getProjection();
+  if (!projection || typeof projection.fromLatLngToDivPixel !== 'function') {
+    return null;
+  }
+  var ne = projection.fromLatLngToDivPixel(bounds.getNorthEast());
+  var sw = projection.fromLatLngToDivPixel(bounds.getSouthWest());
+  if (!ne || !sw) {
+    return null;
+  }
+  return Math.max(Math.abs(ne.x - sw.x), Math.abs(ne.y - sw.y));
+};
+
+var dafShouldExplodeCluster = function(cluster, mapInstance, clusterer, zoom) {
+  if (!cluster || !mapInstance || !clusterer) {
+    return false;
+  }
+
+  var maxZoom =
+    typeof clusterer.getMaxZoom === 'function' ? clusterer.getMaxZoom() : null;
+  if (maxZoom !== null && zoom !== null && zoom >= maxZoom) {
+    return true;
+  }
+
+  var cMarkers =
+    typeof cluster.getMarkers === 'function' ? cluster.getMarkers() : cluster.markers_ || [];
+  if (!cMarkers.length) {
+    return false;
+  }
+
+  var onMap = 0;
+  cMarkers.forEach(function(marker) {
+    if (marker && marker.getMap && marker.getMap() === mapInstance) {
+      onMap++;
+    }
+  });
+  if (onMap === cMarkers.length) {
+    return true;
+  }
+
+  var gridSize =
+    typeof clusterer.getGridSize === 'function' ? clusterer.getGridSize() : 60;
+  var span = dafClusterBoundsPixelSpan(cluster, mapInstance);
+  if (span === null || zoom === null) {
+    return false;
+  }
+
+  var minZoomForSpan = 8;
+  var spanThreshold = Math.max(gridSize * 2.5, 72);
+  return zoom >= minZoomForSpan && span <= spanThreshold && cMarkers.length >= 2;
+};
+
+window.dafShouldShowClusterIcon = function(cluster, zoom) {
+  if (!cluster) {
+    return true;
+  }
+  var mc = cluster.markerClusterer_;
+  var map = cluster.map_;
+  if (!mc || !map) {
+    return true;
+  }
+  return !dafShouldExplodeCluster(cluster, map, mc, zoom);
+};
+
+var dafExplodeClusterOnMap = function(cluster, mapInstance) {
+  if (!cluster || !mapInstance) {
+    return;
+  }
+  var cMarkers =
+    typeof cluster.getMarkers === 'function' ? cluster.getMarkers() : cluster.markers_ || [];
+  cMarkers.forEach(function(marker) {
+    if (marker && typeof marker.setMap === 'function') {
+      marker.setMap(mapInstance);
+    }
+  });
+  if (cluster.clusterIcon_ && typeof cluster.clusterIcon_.hide === 'function') {
+    cluster.clusterIcon_.hide();
+  }
+};
+
+var dafSyncClusterVisibility = function(mapInstance, clusterer) {
+  if (!mapInstance || !clusterer) {
+    return;
+  }
+
+  var zoom = typeof mapInstance.getZoom === 'function' ? mapInstance.getZoom() : null;
+  if (zoom === null) {
+    return;
+  }
+
+  var clusters = clusterer.clusters_ || [];
+  clusters.forEach(function(cluster) {
+    if (!cluster) {
+      return;
+    }
+    if (dafShouldExplodeCluster(cluster, mapInstance, clusterer, zoom)) {
+      dafExplodeClusterOnMap(cluster, mapInstance);
+    }
+  });
+
+  // Keep only currently live cluster icon nodes so stale click/zoom leftovers
+  // disappear immediately without removing active clusters.
+  dafPruneStaleClusterIconOverlays(mapInstance, clusterer);
+};
+
+var dafClusterZoomGuardMapBound = window.dafClusterZoomGuardMapBound || new WeakMap();
+window.dafClusterZoomGuardMapBound = dafClusterZoomGuardMapBound;
+
+var dafRepaintClustererWhenReady = function(mapInstance, clusterer) {
+  if (
+    !mapInstance ||
+    !clusterer ||
+    typeof google === 'undefined' ||
+    !google.maps ||
+    !google.maps.event
+  ) {
+    return;
+  }
+
+  var runRepaint = function() {
+    var activeClusterer = mapInstance.markerClusterer || window.markerClusterer || clusterer;
+    if (!activeClusterer) {
+      return;
+    }
+    if (typeof activeClusterer.repaint === 'function') {
+      activeClusterer.repaint();
+    }
+    (activeClusterer.clusters_ || []).forEach(function(cluster) {
+      if (
+        cluster &&
+        cluster.clusterIcon_ &&
+        typeof cluster.clusterIcon_.draw === 'function'
+      ) {
+        cluster.clusterIcon_.draw();
+      }
+    });
+    dafSyncClusterVisibility(mapInstance, activeClusterer);
+  };
+
+  google.maps.event.addListenerOnce(mapInstance, 'idle', runRepaint);
+  if (typeof mapInstance.getProjection === 'function' && mapInstance.getProjection()) {
+    window.setTimeout(runRepaint, 0);
+  }
+};
+
+var dafBindClusterZoomGuard = function(mapInstance, clusterer) {
+  if (
+    !mapInstance ||
+    !clusterer ||
+    typeof google === 'undefined' ||
+    !google.maps ||
+    !google.maps.event
+  ) {
+    return;
+  }
+
+  if (dafClusterZoomGuardMapBound.get(mapInstance)) {
+    dafRepaintClustererWhenReady(mapInstance, clusterer);
+    return;
+  }
+  dafClusterZoomGuardMapBound.set(mapInstance, true);
+
+  var syncPastMaxZoom = function() {
+    var activeClusterer = mapInstance.markerClusterer || window.markerClusterer || clusterer;
+    dafSyncClusterVisibility(mapInstance, activeClusterer);
+  };
+
+  google.maps.event.addListener(mapInstance, 'zoom_changed', syncPastMaxZoom);
+  google.maps.event.addListener(mapInstance, 'idle', syncPastMaxZoom);
+  dafRepaintClustererWhenReady(mapInstance, clusterer);
+};
+
+window.dafBindClusterZoomGuard = dafBindClusterZoomGuard;
+window.dafRepaintClustererWhenReady = dafRepaintClustererWhenReady;
+window.dafSyncClusterVisibility = dafSyncClusterVisibility;
+
+var dafDestroyMarkerClusterer = function(clusterer) {
+  if (!clusterer) {
+    return;
+  }
+
+  var mapForCleanup =
+    typeof clusterer.getMap === 'function' ? clusterer.getMap() : null;
+
+  var clusters = clusterer.clusters_ || [];
+  clusters.forEach(function(cluster) {
+    if (!cluster) {
+      return;
+    }
+    if (cluster.clusterIcon_) {
+      if (typeof cluster.clusterIcon_.onRemove === 'function') {
+        try {
+          cluster.clusterIcon_.onRemove();
+        } catch (iconErr) { /* ignore */ }
+      } else if (typeof cluster.clusterIcon_.hide === 'function') {
+        cluster.clusterIcon_.hide();
+      }
+    }
+    if (typeof cluster.remove === 'function') {
+      try {
+        cluster.remove();
+      } catch (clusterErr) { /* ignore */ }
+    }
+  });
+  clusterer.clusters_ = [];
+
+  try {
+    if (typeof clusterer.clearMarkers === 'function') {
+      clusterer.clearMarkers();
+    } else if (typeof clusterer.getMarkers === 'function' && typeof clusterer.removeMarkers === 'function') {
+      clusterer.removeMarkers(clusterer.getMarkers() || [], true);
+    }
+    if (typeof clusterer.setMap === 'function') {
+      clusterer.setMap(null);
+    }
+    if (
+      typeof google !== 'undefined' &&
+      google.maps &&
+      google.maps.event &&
+      typeof google.maps.event.clearInstanceListeners === 'function'
+    ) {
+      google.maps.event.clearInstanceListeners(clusterer);
+    }
+  } catch (destroyErr) {
+    dafLog('warn', 'map-cluster', 'Failed to destroy marker clusterer', {
+      error: destroyErr && destroyErr.message ? destroyErr.message : destroyErr
+    });
+  }
+
+  dafRemoveOrphanClusterIconOverlays(mapForCleanup);
+};
+
+var dafResolveMapFromSelector = function(selector) {
+  if (!selector || typeof jQuery === 'undefined') {
+    return null;
+  }
+
+  var $el = jQuery(selector);
+  if (!$el.length) {
+    return null;
+  }
+
+  var mapInstance = $el.data('map');
+  var $mapEl = $el;
+  if (!mapInstance) {
+    $mapEl = $el.find('.et_pb_map').first();
+    if ($mapEl.length) {
+      mapInstance = $mapEl.data('map');
+    }
+  }
+
+  if (!mapInstance) {
+    return null;
+  }
+
+  return { map: mapInstance, $mapEl: $mapEl };
+};
+
+var dafClearDiviMapPins = function($container) {
+  if (!$container || !$container.length) {
+    return;
+  }
+
+  var $scope = $container.closest('.et_pb_map_container').length
+    ? $container.closest('.et_pb_map_container')
+    : $container;
+  $scope.find('.et_pb_map_pin').remove();
+
+  var $mapEl = $scope.find('.et_pb_map').length ? $scope.find('.et_pb_map').first() : $scope;
+  var mapInstance = $mapEl.data('map');
+  if (!mapInstance) {
+    return;
+  }
+
+  if (Array.isArray(mapInstance.markers)) {
+    mapInstance.markers.forEach(function(marker) {
+      if (marker && typeof marker.setMap === 'function') {
+        marker.setMap(null);
+      }
+    });
+    mapInstance.markers = [];
+  }
+};
+
+var dafDefaultClusterMaxZoom = 15;
+
+window.dafBuildCustomMarkerIcon = function(url) {
+  if (!url) {
+    return null;
+  }
+  if (typeof google === 'undefined' || !google.maps) {
+    return { url: url };
+  }
+  return {
+    url: url,
+    scaledSize: new google.maps.Size(40, 40),
+    origin: new google.maps.Point(0, 0),
+    anchor: new google.maps.Point(20, 40)
+  };
+};
+
+window.dafClusterMarkerOptions = function(imagePath) {
+  return {
+    imagePath: imagePath,
+    maxZoom: dafDefaultClusterMaxZoom
+  };
+};
+
+window.dafPrepareMapForCluster = function(map_obj, $mapContainer) {
+  if (!map_obj) {
+    return;
+  }
+
+  dafRemoveOrphanClusterIconOverlays(map_obj);
+
+  var $mapEl = $mapContainer;
+  if (!$mapEl || !$mapEl.length) {
+    if (typeof map_obj.getDiv === 'function') {
+      $mapEl = jQuery(map_obj.getDiv());
+    }
+  }
+  if ($mapEl && $mapEl.length) {
+    $mapEl.find('.et_pb_map_pin').remove();
+    $mapEl.closest('.et_pb_map_container').find('.et_pb_map_pin').remove();
+  }
+
+  var markerPool = [];
+  if (typeof window.markers !== 'undefined' && Array.isArray(window.markers)) {
+    markerPool = markerPool.concat(window.markers);
+  }
+  if (Array.isArray(map_obj.markers)) {
+    markerPool = markerPool.concat(map_obj.markers);
+  }
+  if (
+    typeof window.markerClusterer !== 'undefined' &&
+    window.markerClusterer &&
+    typeof window.markerClusterer.getMarkers === 'function'
+  ) {
+    markerPool = markerPool.concat(window.markerClusterer.getMarkers() || []);
+  }
+  if (
+    map_obj.markerClusterer &&
+    typeof map_obj.markerClusterer.getMarkers === 'function'
+  ) {
+    markerPool = markerPool.concat(map_obj.markerClusterer.getMarkers() || []);
+  }
+
+  markerPool
+    .filter(function(marker, idx, arr) {
+      return marker && typeof marker.setMap === 'function' && arr.indexOf(marker) === idx;
+    })
+    .forEach(function(marker) {
+      marker.setMap(null);
+    });
+
+  dafDestroyMarkerClusterer(window.markerClusterer);
+  dafDestroyMarkerClusterer(map_obj.markerClusterer);
+  window.markerClusterer = undefined;
+  map_obj.markerClusterer = null;
+  map_obj.markers = [];
+  window.markers = [];
+};
+
+var dafWrapEtPbMapInitForClusterLoops = function() {
+  if (window.dafEtPbMapInitWrapped || typeof window.et_pb_map_init !== 'function') {
+    return;
+  }
+
+  var originalEtPbMapInit = window.et_pb_map_init;
+  window.et_pb_map_init = function($container) {
+    var $mapContainer = jQuery($container);
+    var clusterLoopOnPage =
+      jQuery('.main-loop[data-map-cluster="on"]').length > 0 ||
+      jQuery('.divi-filter-archive-loop[data-map-cluster="on"]').length > 0;
+
+    if (clusterLoopOnPage && $mapContainer.closest('.et_pb_map_container').length) {
+      var result = originalEtPbMapInit.apply(this, arguments);
+      dafClearDiviMapPins($mapContainer);
+      jQuery(window).trigger('daf_et_pb_map_init_cluster');
+      dafLog('state', 'map-cluster', 'Initialized archive map via et_pb_map_init, cleared Divi pins for cluster loop');
+      return result;
+    }
+
+    return originalEtPbMapInit.apply(this, arguments);
+  };
+  window.dafEtPbMapInitWrapped = true;
+};
+
+window.dafClearDiviMapPins = dafClearDiviMapPins;
+window.dafResolveMapFromSelector = dafResolveMapFromSelector;
+
+window.dafMapTooltipCache = window.dafMapTooltipCache || {};
+window.dafMapTooltipPending = window.dafMapTooltipPending || {};
+
+window.dafFetchMapMarkerTooltip = window.dafFetchMapMarkerTooltip || function(postId, config, callback) {
+  postId = String(postId);
+  if (!postId || !config || typeof callback !== 'function') {
+    return;
+  }
+
+  if (window.dafMapTooltipCache[postId]) {
+    callback(window.dafMapTooltipCache[postId], null);
+    return;
+  }
+
+  if (window.dafMapTooltipPending[postId]) {
+    window.dafMapTooltipPending[postId].push(callback);
+    return;
+  }
+
+  window.dafMapTooltipPending[postId] = [callback];
+
+  jQuery.ajax({
+    url: config.url,
+    type: 'POST',
+    data: {
+      action: 'ajax_marker_layout_ajax_handler',
+      security: config.security,
+      post_id: postId,
+      tooltip_layout: config.tooltip_layout,
+      tooltip_type: config.tooltip_type,
+      post_type: config.post_type
+    },
+    success: function(data) {
+      var content = (data && data.content) ? data.content[postId] : '';
+      if (data && data.css_output) {
+        if (typeof window.dafAppendInlineCss === 'function') {
+          window.dafAppendInlineCss(jQuery('.main-loop'), data.css_output);
+        } else {
+          jQuery('.main-loop').append(data.css_output);
+        }
+      }
+      if (content) {
+        window.dafMapTooltipCache[postId] = content;
+      }
+      var callbacks = window.dafMapTooltipPending[postId] || [];
+      delete window.dafMapTooltipPending[postId];
+      callbacks.forEach(function(cb) {
+        cb(content || '', data);
+      });
+    },
+    error: function() {
+      var callbacks = window.dafMapTooltipPending[postId] || [];
+      delete window.dafMapTooltipPending[postId];
+      callbacks.forEach(function(cb) {
+        cb('', null);
+      });
+    }
+  });
+};
+
+window.dafOpenMapMarkerTooltip = window.dafOpenMapMarkerTooltip || function(options) {
+  if (!options || !options.infoWindow || !options.map || !options.marker) {
+    return;
+  }
+
+  var postId = String(options.postId);
+  var infoWindow = options.infoWindow;
+  var placeholder = options.placeholderContent || '';
+
+  function applyContent(content) {
+    if (content) {
+      infoWindow.setContent(content);
+    }
+  }
+
+  infoWindow.open(options.map, options.marker);
+
+  if (window.dafMapTooltipCache[postId]) {
+    applyContent(window.dafMapTooltipCache[postId]);
+    return;
+  }
+
+  applyContent(placeholder);
+
+  if (!options.config || typeof window.dafFetchMapMarkerTooltip !== 'function') {
+    return;
+  }
+
+  window.dafFetchMapMarkerTooltip(postId, options.config, function(content) {
+    if (options.iWindows && typeof options.index === 'number' && content) {
+      options.iWindows[options.index] = content;
+    }
+    if (typeof options.getOpenPostId === 'function' && String(options.getOpenPostId()) === postId && content) {
+      applyContent(content);
+    }
+  });
+};
+
+if (typeof jQuery !== 'undefined') {
+  jQuery(dafWrapEtPbMapInitForClusterLoops);
+} else {
+  dafWrapEtPbMapInitForClusterLoops();
+}
 
 var dafSuppressNextFilterRun = false;
 var dafBypassDateSuppressOnce = false;
@@ -234,6 +1072,893 @@ var dafGetLoopQueryStoreKey = function($loopModule) {
   return 'main-loop-index:' + jQuery('.divi-filter-archive-loop.main-loop').index($loopModule);
 };
 
+/**
+ * Clear per-loop cached baselines so a subsequent `dafGetOriginalQuery()` can re-seed from
+ * `data-loop-var` (preferred) instead of a stale filtered `data-filter-var` snapshot.
+ *
+ * Used after BFCache restores and similar cases where in-memory stores can outlive the
+ * intended "first paint" baseline.
+ */
+var dafClearLoopQueryCaches = function($loops) {
+  var $targets = $loops && $loops.length ? $loops : jQuery('.divi-filter-archive-loop.main-loop');
+  if (!$targets || !$targets.length) {
+    return;
+  }
+
+  $targets.each(function () {
+    var $loopMod = jQuery(this);
+    var storeKey = dafGetLoopQueryStoreKey($loopMod);
+
+    if (window.dafOriginalQueryStore && Object.prototype.hasOwnProperty.call(window.dafOriginalQueryStore, storeKey)) {
+      delete window.dafOriginalQueryStore[storeKey];
+    }
+    if (window.dafInitialPostIdsStore && Object.prototype.hasOwnProperty.call(window.dafInitialPostIdsStore, storeKey)) {
+      delete window.dafInitialPostIdsStore[storeKey];
+    }
+
+    $loopMod.removeAttr('data-original-filter-var');
+  });
+};
+
+var dafFilterValueLooksInactive = function(rawVal) {
+  if (rawVal === null || typeof rawVal === 'undefined') {
+    return true;
+  }
+
+  var s = String(rawVal).trim();
+  if (!s) {
+    return true;
+  }
+
+  try {
+    s = decodeURIComponent(s);
+  } catch (e) {
+    // ignore decode errors; fall through to trimmed compare
+  }
+
+  var t = String(s).trim().toLowerCase();
+  return !t || t === 'all';
+};
+
+/**
+ * Parse a raw date token into YYYYMMDD using the configured picker format when possible.
+ */
+var dafParseDateTokenToYmd = function(rawDate, configuredFormat) {
+  if (!rawDate && rawDate !== 0) {
+    return '';
+  }
+
+  var dateValue = String(rawDate).trim();
+  if (dateValue === '') {
+    return '';
+  }
+
+  if (/^\d{8}$/.test(dateValue)) {
+    return dateValue;
+  }
+
+  if (typeof moment !== 'function') {
+    return '';
+  }
+
+  var formats = [];
+  if (configuredFormat) {
+    formats.push(String(configuredFormat));
+  }
+  formats = formats.concat([
+    'MM/DD/YYYY',
+    'M/D/YYYY',
+    'DD/MM/YYYY',
+    'D/M/YYYY',
+    'YYYY-MM-DD',
+    'YYYYMMDD'
+  ]);
+
+  var fi;
+  for (fi = 0; fi < formats.length; fi++) {
+    var strictParsed = moment(dateValue, formats[fi], true);
+    if (strictParsed.isValid()) {
+      return strictParsed.format('YYYYMMDD');
+    }
+  }
+
+  var lenientParsed = moment(dateValue);
+  if (lenientParsed.isValid()) {
+    return lenientParsed.format('YYYYMMDD');
+  }
+
+  return '';
+};
+
+/**
+ * Collect a normalized YYYYMMDD or YYYYMMDD;YYYYMMDD value from a datepicker input.
+ * Falls back to daterangepicker state and semicolon-separated input values when attrs are missing.
+ */
+var dafCollectDatepickerFilterValue = function($dateInput) {
+  if (!$dateInput || !$dateInput.length) {
+    return '';
+  }
+
+  var dateFormat = ($dateInput.attr('data-date_format') || $dateInput.attr('data-format') || '').toString().trim();
+  var dateFieldType = ($dateInput.attr('data-field_type') || '').toString();
+  var inputVal = ($dateInput.val() || '').toString().trim();
+  var startRaw = ($dateInput.attr('data-start_date') || '').toString().trim();
+  var endRaw = ($dateInput.attr('data-end_date') || '').toString().trim();
+  var picker = $dateInput.data('daterangepicker');
+
+  if ((!startRaw || !endRaw) && picker && picker.startDate && picker.endDate && typeof picker.startDate.format === 'function') {
+    var pickerFormat = dateFormat || 'MM/DD/YYYY';
+    startRaw = picker.startDate.format(pickerFormat);
+    endRaw = picker.endDate.format(pickerFormat);
+    $dateInput.attr('data-start_date', startRaw);
+    $dateInput.attr('data-end_date', endRaw);
+  }
+
+  if ((!startRaw || !endRaw) && inputVal !== '') {
+    if (/^\d{8};\d{8}$/.test(inputVal)) {
+      startRaw = inputVal.split(';')[0];
+      endRaw = inputVal.split(';')[1];
+    } else if (/^\d{8}$/.test(inputVal)) {
+      startRaw = inputVal;
+      endRaw = inputVal;
+    } else if (inputVal.indexOf(';') !== -1) {
+      var packedParts = inputVal.split(';');
+      startRaw = packedParts[0] || '';
+      endRaw = packedParts[1] || '';
+    } else if (inputVal.indexOf(' - ') !== -1) {
+      var dashParts = inputVal.split(/\s*-\s*/);
+      startRaw = dashParts[0] || '';
+      endRaw = dashParts[1] || dashParts[0] || '';
+    }
+  }
+
+  if (inputVal === '' || startRaw === '' || endRaw === '') {
+    return '';
+  }
+
+  var startYmd = dafParseDateTokenToYmd(startRaw, dateFormat);
+  var endYmd = dafParseDateTokenToYmd(endRaw, dateFormat);
+  if (!startYmd || !endYmd) {
+    return '';
+  }
+
+  if (dateFieldType === 'range') {
+    if (startYmd === endYmd) {
+      return '';
+    }
+    return startYmd + ';' + endYmd;
+  }
+
+  if (startYmd !== endYmd) {
+    return startYmd + ';' + endYmd;
+  }
+
+  return startYmd;
+};
+
+var dafInferDatepickerFieldTypeForName = function(fieldName) {
+  if (!fieldName) {
+    return '';
+  }
+  var $field = jQuery('[data-name="' + fieldName + '"].js-datepicker').first();
+  if ($field.length) {
+    return 'datepicker';
+  }
+  return '';
+};
+
+/**
+ * Resolve the archive loop for a pagination click. Prefer the loop inside the same
+ * .filtered-posts-cont as the pagination so pages with multiple loops do not update the wrong grid.
+ */
+var dafResolveArchiveLoopFromPagination = function ($clicked) {
+  if (!$clicked || !$clicked.length) {
+    return jQuery();
+  }
+
+  var $loop = jQuery();
+  var $cont = $clicked.closest('.filtered-posts-cont');
+
+  if ($cont.length > 0) {
+    $loop = $cont.find('.divi-filter-archive-loop.main-loop');
+    if ($loop.length === 0) {
+      $loop = $cont.find('.divi-filter-archive-loop');
+    }
+  }
+
+  if ($loop.length === 0) {
+    var $module = $clicked.closest('.et_pb_module');
+    $loop = $module.find('.divi-filter-archive-loop.main-loop');
+    if ($loop.length === 0) {
+      $loop = $module.find('.divi-filter-archive-loop');
+    }
+  }
+
+  return $loop.first();
+};
+
+/**
+ * Query key used when updating the URL for pagination (e.g. transactions_page vs page).
+ * Prefer data-paginationpage on the pagination wrapper; else the loop's data-custom-page (Archive Loop / REST).
+ */
+var dafResolvePaginationQueryKey = function ($clicked, $loop) {
+  if (!$clicked || !$clicked.length) {
+    return 'page';
+  }
+  var $pagi = $clicked.closest('.divi-filter-pagination');
+  var fromPagi = $pagi.length ? $pagi.data('paginationpage') : undefined;
+  if (fromPagi !== undefined && fromPagi !== null && String(fromPagi).trim() !== '') {
+    return String(fromPagi).trim();
+  }
+  if ($loop && $loop.length) {
+    var fromLoop = $loop.attr('data-custom-page');
+    if (fromLoop !== undefined && fromLoop !== null && String(fromLoop).trim() !== '') {
+      var key = String(fromLoop).trim();
+      if (key !== '' && key !== 'page') {
+        return key;
+      }
+    }
+  }
+  return 'page';
+};
+
+/**
+ * Current archive page number from the address bar (page / paged / p_page / custom CPT pagination key).
+ */
+var dafParseArchiveUrlPageNum = function (loopCustomPage) {
+  var urlPageNum = 0;
+  try {
+    var urlParams = new URLSearchParams(window.location.search);
+    var rawPage = null;
+    var customPageKey = loopCustomPage && String(loopCustomPage).trim() !== '' ? String(loopCustomPage).trim() : '';
+    if (customPageKey && customPageKey !== 'page') {
+      var customPageVal = urlParams.get(customPageKey);
+      if (customPageVal !== null && customPageVal !== '') {
+        rawPage = customPageVal;
+      }
+    }
+    if (rawPage === null || rawPage === '') {
+      rawPage = urlParams.get('p_page') || urlParams.get('paged') || urlParams.get('page');
+    }
+    // Pretty permalinks: /base/page/2/ — page number is often not in the query string.
+    if ((rawPage === null || rawPage === '') && typeof window.location.pathname === 'string') {
+      var path = window.location.pathname.replace(/\/+$/, '');
+      var pathSeg = path.match(/\/(?:page|paged)\/(\d+)\/?$/i);
+      if (pathSeg && pathSeg[1]) {
+        rawPage = pathSeg[1];
+      }
+    }
+    if (rawPage !== null && rawPage !== '') {
+      urlPageNum = parseInt(rawPage, 10);
+    }
+  } catch (e) {}
+  if (isNaN(urlPageNum) || urlPageNum < 1) {
+    return 0;
+  }
+  return urlPageNum;
+};
+
+/**
+ * True when the URL marks an AJAX filter session (?filter=…).
+ * Accepts common variants (true/1/yes/on, any case) so init matches what append_url / bookmarks use.
+ */
+var dafIsFilterUrlFlagEnabled = function (search) {
+  var qs = search;
+  if (typeof qs === 'undefined' || qs === null) {
+    qs = typeof window !== 'undefined' && window.location ? window.location.search : '';
+  }
+  if (!qs || typeof qs !== 'string' || qs.length < 2) {
+    return false;
+  }
+  try {
+    var params = new URLSearchParams(qs);
+    var vals = params.getAll('filter');
+    for (var i = 0; i < vals.length; i++) {
+      var v = String(vals[i] != null ? vals[i] : '').trim().toLowerCase();
+      if (v === 'true' || v === '1' || v === 'yes' || v === 'on') {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+};
+
+/**
+ * When a jQuery set accidentally contains multiple loops, prefer .main-loop and collapse to one element.
+ */
+var dafNormalizeArchiveLoopTarget = function ($loop) {
+  if (!$loop || !$loop.length) {
+    return $loop;
+  }
+  if ($loop.length === 1) {
+    return $loop;
+  }
+
+  var $main = $loop.filter('.main-loop');
+  if ($main.length > 0) {
+    if ($main.length > 1 && window.console && typeof window.console.warn === 'function') {
+      window.console.warn('[DAF] Multiple .main-loop targets; using the first. Use one main loop per filtered region when possible.');
+    }
+    return $main.first();
+  }
+
+  if (window.console && typeof window.console.warn === 'function') {
+    window.console.warn('[DAF] Multiple .divi-filter-archive-loop targets; using the first.');
+  }
+  return $loop.first();
+};
+
+/**
+ * True when a classic archive loop (not only D5 loop modules) owns the product grid.
+ * Pages can mix D5 category nav loops with a legacy .main-loop archive; counts must still run here.
+ */
+var dafHasLegacyMainArchiveLoop = function () {
+  return !!document.querySelector('.divi-filter-archive-loop.main-loop, .de_ajax_filter_archive_loop.main-loop');
+};
+
+/**
+ * Response key for /get_count (nondup_ unless duplicate_filter_count is enabled).
+ */
+var dafResolveFilterCountResponseKey = function (filterName, duplicateFilterCount) {
+  if (!filterName) {
+    return filterName;
+  }
+  return duplicateFilterCount ? filterName : ('nondup_' + filterName);
+};
+
+/**
+ * Resolve a facet option count from either dup or nondup response keys.
+ */
+var dafGetFilterCountValue = function (data, filterName, duplicateFilterCount, optionVal) {
+  if (!data || !optionVal) {
+    return undefined;
+  }
+
+  var keys = [
+    dafResolveFilterCountResponseKey(filterName, duplicateFilterCount),
+    filterName
+  ];
+  var seen = {};
+
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    if (!key || seen[key]) {
+      continue;
+    }
+    seen[key] = true;
+    if (typeof data[key] !== 'undefined' && typeof data[key][optionVal] !== 'undefined') {
+      return data[key][optionVal];
+    }
+  }
+
+  return undefined;
+};
+
+var dafIsFilterCountEmptyValue = function (countValue) {
+  return countValue === 0 || countValue === '0' || parseInt(countValue, 10) === 0;
+};
+
+/**
+ * Single product pages with a main archive loop (e.g. related products + filter).
+ */
+var dafIsSingleProductMainArchiveContext = function () {
+  if (!dafHasLegacyMainArchiveLoop()) {
+    return false;
+  }
+  var body = document.body;
+  if (!body) {
+    return false;
+  }
+  return body.classList.contains('single-product')
+    || body.classList.contains('single')
+    || (body.classList.contains('woocommerce') && body.classList.contains('product'));
+};
+
+/**
+ * Let stylesheet display rules control layout (inline-block in full-width bars).
+ * jQuery .show()/.hide() forces display:block/none inline and breaks tick-box alignment.
+ */
+var dafShowFilterRadioOption = function ($option) {
+  if (!$option || !$option.length) {
+    return;
+  }
+  $option.removeClass('empty daf-empty-hidden');
+  // Clear important inline hide so stylesheet layout (e.g. inline_checkboxes) can apply again.
+  $option.each(function () {
+    this.style.removeProperty('display');
+  });
+};
+
+var dafHideFilterRadioOption = function ($option) {
+  if (!$option || !$option.length) {
+    return;
+  }
+  $option.addClass('empty daf-empty-hidden');
+  // Beat inline_checkboxes display:inline-block !important so hide-empty-on-load actually hides.
+  $option.each(function () {
+    this.style.setProperty('display', 'none', 'important');
+  });
+};
+
+/**
+ * True when this category option is an ancestor of a term present in scoped_cat_keys.
+ * Parent rows (e.g. Waschmaschinen) are often missing from get_count keys because products
+ * are assigned only to leaf categories — they must still be kept for collapsible UI + rollup.
+ */
+var dafCategoryOptionIsAncestorOfScoped = function ($option, $optionList, scopedCatKeys) {
+  if (!$option || !$option.length || !scopedCatKeys || !scopedCatKeys.length) {
+    return false;
+  }
+  var catId = $option.attr('data_cat_id');
+  if (!catId) {
+    return false;
+  }
+  var found = false;
+  $optionList.find('.et_pb_contact_field_radio[data_parent_cat_id="' + catId + '"]').each(function () {
+    var $child = jQuery(this);
+    var childVal = $child.find('label.radio-label').attr('data-value');
+    if (childVal && scopedCatKeys.indexOf(childVal) !== -1) {
+      found = true;
+      return false;
+    }
+    if (dafCategoryOptionIsAncestorOfScoped($child, $optionList, scopedCatKeys)) {
+      found = true;
+      return false;
+    }
+  });
+  return found;
+};
+
+/**
+ * Sum child radio-count values into collapsible parent category rows.
+ */
+var dafRollupCollapsibleCategoryCounts = function ($optionList, originShowCount) {
+  if (!$optionList || !$optionList.length) {
+    return;
+  }
+  $optionList.find('.is-collapsible').each(function () {
+    var $parent = jQuery(this);
+    var parentCatId = $parent.attr('data_cat_id');
+    if (!parentCatId) {
+      return;
+    }
+    var subOptionCounts = 0;
+    var hasChildCount = false;
+    $optionList.find('.et_pb_contact_field_radio[data_parent_cat_id="' + parentCatId + '"]').each(function () {
+      if (jQuery(this).attr('data_cat_id') === parentCatId) {
+        return;
+      }
+      var raw = jQuery(this).find('.radio-count').html();
+      var c = parseInt(raw, 10);
+      if (!isNaN(c)) {
+        subOptionCounts += c;
+        hasChildCount = true;
+      }
+    });
+    if (!hasChildCount) {
+      return;
+    }
+    if (originShowCount) {
+      if ($parent.find('span.radio-count').length > 0) {
+        $parent.find('span.radio-count').html(subOptionCounts);
+      } else {
+        $parent.append('<span class="radio-count">' + subOptionCounts + '</span>');
+      }
+    }
+    if (subOptionCounts > 0) {
+      dafShowFilterRadioOption($parent);
+    }
+  });
+};
+
+/**
+ * After /get_count on related-product style pages, re-show facet options that belong to the loop pool.
+ */
+var dafRecoverFacetOptionsAfterCount = function (data, filterName, duplicateFilterCount, $optionList, originShowCount, isInitialLoad) {
+  if (!isInitialLoad || !dafIsSingleProductMainArchiveContext() || !$optionList || !$optionList.length) {
+    return;
+  }
+
+  var allCount = dafGetFilterCountValue(data, filterName, duplicateFilterCount, 'all');
+  if (allCount === undefined || dafIsFilterCountEmptyValue(allCount)) {
+    return;
+  }
+
+  var $module = $optionList.closest('.et_pb_de_mach_search_posts_item');
+  if ($module.length && !$module.hasClass('conditional_hide')) {
+    $module.show();
+  }
+
+  $optionList.find('span.et_pb_contact_field_radio').each(function () {
+    var $radio = jQuery(this);
+    var dataVal = $radio.find('label.radio-label').attr('data-value');
+    if (!dataVal || dataVal === '' || dataVal === 'all') {
+      return;
+    }
+
+    var countValue = dafGetFilterCountValue(data, filterName, duplicateFilterCount, dataVal);
+    if (countValue === undefined || dafIsFilterCountEmptyValue(countValue)) {
+      return;
+    }
+
+    $radio.removeClass('empty daf-empty-hidden');
+    $radio.each(function () {
+      this.style.removeProperty('display');
+    });
+    if (originShowCount) {
+      if ($radio.find('span.radio-count').length > 0) {
+        $radio.find('span.radio-count').html(countValue);
+      } else {
+        $radio.append('<span class="radio-count">' + countValue + '</span>');
+      }
+    }
+  });
+};
+
+var dafPlaceholderPostTypes = ['auto-detect', 'autodetect', 'auto_detect', 'auto', 'detect', ''];
+
+var dafIsPlaceholderPostType = function (postType) {
+  if (postType === null || typeof postType === 'undefined') {
+    return true;
+  }
+
+  var normalized = String(postType).trim().toLowerCase();
+  return !normalized || dafPlaceholderPostTypes.indexOf(normalized) !== -1;
+};
+
+/**
+ * Collect configured post types from Search Posts / Filter Posts when no archive loop query exists.
+ */
+var dafCollectSearchPostsPostTypes = function () {
+  var collected = [];
+  var addType = function (raw) {
+    if (dafIsPlaceholderPostType(raw)) {
+      return;
+    }
+
+    var value = String(raw).trim();
+    if (value && collected.indexOf(value) === -1) {
+      collected.push(value);
+    }
+  };
+
+  var $filterRoot = jQuery('#divi_filter');
+  if ($filterRoot.length) {
+    addType($filterRoot.attr('data-filter-post-type'));
+  }
+
+  jQuery('.search_filter_cont[data-post-type]').each(function () {
+    addType(jQuery(this).attr('data-post-type'));
+  });
+
+  return collected;
+};
+
+/**
+ * Build a minimal baseline query for /get_count on Search Posts pages without an archive loop.
+ */
+var dafBuildSearchPostsBaselineCountQuery = function () {
+  var postTypes = dafCollectSearchPostsPostTypes();
+  if (!postTypes.length) {
+    return null;
+  }
+
+  return JSON.stringify({
+    post_type: postTypes.length === 1 ? postTypes[0] : postTypes
+  });
+};
+
+/**
+ * Defer get_count to divi-loop-filter.js only when there is no legacy main archive and D5 loop meta exists.
+ */
+var dafShouldDeferFilterCountsToLoopBuilder = function () {
+  if (dafHasLegacyMainArchiveLoop()) {
+    return false;
+  }
+  return !!document.getElementById('de-divi-loop-meta') && !!document.querySelector('[data-loop-id][data-post-id]');
+};
+
+/**
+ * Whether a filter field value represents "no selection" (placeholder, All, etc.).
+ */
+var dafIsUnselectedFilterValue = function (rawValue) {
+  var val = (rawValue === null || typeof rawValue === 'undefined') ? '' : String(rawValue).trim();
+  return val === '' || val === '0' || val.toLowerCase() === 'all';
+};
+
+/**
+ * True when zero-result /get_count left facet modules or options suppressed and need refresh.
+ * Used with data-countself="none" so counts can recover after filtering without a full reset.
+ */
+var dafFilterFacetsNeedCountRecovery = function () {
+  var $root = jQuery('#divi_filter');
+  if (!$root.length) {
+    return false;
+  }
+
+  var needsRecovery = false;
+
+  $root.find('.et_pb_de_mach_search_posts_item.hide_module_for_empty').each(function () {
+    var $item = jQuery(this);
+    if ($item.hasClass('conditional_hide')) {
+      return;
+    }
+    if (!$item.is(':visible') || $item.css('display') === 'none') {
+      needsRecovery = true;
+      return false;
+    }
+  });
+
+  if (needsRecovery) {
+    return true;
+  }
+
+  $root.find('.et_pb_contact_field[data-filter-count="on"] select').each(function () {
+    var $select = jQuery(this);
+    var $options = $select.find('option').filter(function () {
+      var val = jQuery(this).val();
+      return val !== '' && val !== 'all';
+    });
+    if (!$options.length) {
+      return;
+    }
+    var enabledCount = $options.filter(function () {
+      return !jQuery(this).prop('disabled') && jQuery(this).css('display') !== 'none';
+    }).length;
+    if (enabledCount === 0) {
+      needsRecovery = true;
+      return false;
+    }
+  });
+
+  if (needsRecovery) {
+    return true;
+  }
+
+  $root.find('.et_pb_contact_field_options_list[data-filter-count="on"]').each(function () {
+    var $list = jQuery(this);
+    var $radios = $list.find('span.et_pb_contact_field_radio').filter(function () {
+      var val = jQuery(this).find('label.radio-label').attr('data-value');
+      return val !== '' && val !== 'all' && typeof val !== 'undefined';
+    });
+    if (!$radios.length) {
+      return;
+    }
+    if ($radios.filter(':not(.empty):visible').length === 0 && $radios.filter('.empty, .daf-empty-hidden').length > 0) {
+      needsRecovery = true;
+      return false;
+    }
+  });
+
+  return needsRecovery;
+};
+
+/**
+ * Find the primary select control for a filter slug.
+ */
+var dafGetFilterSelectBySlug = function (slug) {
+  var $select = jQuery('.divi-acf[data-name="' + slug + '"]').filter('select').first();
+  if (!$select.length) {
+    $select = jQuery('.divi-filter-item[data-filter-option="' + slug + '"] select').first();
+  }
+  return $select;
+};
+
+/**
+ * Filter Posts Item wrapper for a filter field (Divi 4/5 + Loop Builder markup).
+ */
+var dafGetFilterPostsItemModule = function ($filterItem) {
+  return $filterItem.closest('.et_pb_de_mach_search_posts_item, .et_pb_de_mach_filter_posts, .de_ajax_filter_filter_posts_item');
+};
+
+/**
+ * Whether "Show Filter Parameters" is enabled for a specific filter item module.
+ */
+var dafIsFilterParamDisplayEnabledForItem = function ($filterItem) {
+  var $parent = dafGetFilterPostsItemModule($filterItem);
+  if (!$parent.length) {
+    return true;
+  }
+  return $parent.hasClass('filter_params');
+};
+
+/**
+ * Whether any matching filter item for this slug should show parameter tags.
+ */
+var dafIsFilterParamDisplayEnabledForSlug = function (slug) {
+  var $items = jQuery('.divi-filter-item[data-filter-option="' + slug + '"]');
+  if (!$items.length) {
+    $items = jQuery('.divi-filter-item[data-filter-name="' + slug + '"]');
+  }
+  if (!$items.length) {
+    return true;
+  }
+  var enabled = false;
+  $items.each(function () {
+    if (dafIsFilterParamDisplayEnabledForItem(jQuery(this))) {
+      enabled = true;
+      return false;
+    }
+  });
+  return enabled;
+};
+
+var DAF_ARCHIVE_LOOP_MODULE_SELECTOR = '.et_pb_db_filter_loop, .et_pb_db_shop_loop, .et_pb_de_mach_archive_loop, .de_ajax_filter_archive_loop';
+
+/**
+ * Read the custom filter parameter container selector from #divi_filter or ancestors.
+ */
+var dafGetFilterParamContainerAttr = function ($filterElement) {
+  var customContainer = '';
+  $filterElement.parents().each(function () {
+    var containerAttr = jQuery(this).attr('data-filter-param-container');
+    if (containerAttr && containerAttr.trim() !== '') {
+      customContainer = containerAttr;
+      return false;
+    }
+  });
+  if (!customContainer || customContainer.trim() === '') {
+    customContainer = $filterElement.attr('data-filter-param-container') || '';
+  }
+  return customContainer.trim();
+};
+
+/**
+ * Read the filter parameter location mode from #divi_filter.
+ */
+var dafGetFilterParamLocationAttr = function ($filterElement) {
+  var location = $filterElement.attr('data-filter-param-location') || 'auto';
+  if (['auto', 'above_loop', 'under_filter', 'custom'].indexOf(location) === -1) {
+    location = 'auto';
+  }
+  return location;
+};
+
+/**
+ * Find the archive/machine loop filter parameter tags container when present.
+ */
+var dafFindArchiveLoopFilterParamTags = function () {
+  var $archiveModule = jQuery(DAF_ARCHIVE_LOOP_MODULE_SELECTOR).first();
+  if ($archiveModule.length > 0) {
+    var $archiveTags = $archiveModule.find('.filter-param-tags').first();
+    if ($archiveTags.length) {
+      return $archiveTags;
+    }
+  }
+
+  var $archiveTagsOutsideFilter = jQuery('.filter-param-tags').filter(function () {
+    var $el = jQuery(this);
+    return !$el.closest('#divi_filter').length && $el.closest(DAF_ARCHIVE_LOOP_MODULE_SELECTOR).length > 0;
+  }).first();
+  if ($archiveTagsOutsideFilter.length) {
+    return $archiveTagsOutsideFilter;
+  }
+
+  var $filteredPostsCont = jQuery('.filtered-posts-cont').first();
+  if ($filteredPostsCont.length > 0 && $filteredPostsCont.find('.divi-filter-archive-loop, .de_ajax_filter_archive_loop').length > 0) {
+    var $siblingTags = $filteredPostsCont.siblings('.filter-param-tags').first();
+    if ($siblingTags.length) {
+      return $siblingTags;
+    }
+    $siblingTags = $filteredPostsCont.parent().children('.filter-param-tags').first();
+    if ($siblingTags.length) {
+      return $siblingTags;
+    }
+  }
+
+  return jQuery();
+};
+
+/**
+ * Resolve the effective placement mode for filter parameter tags.
+ */
+var dafResolveFilterParamLocationMode = function ($filterElement) {
+  if (!$filterElement || !$filterElement.length) {
+    return 'under_filter';
+  }
+
+  var location = dafGetFilterParamLocationAttr($filterElement);
+  var customContainer = dafGetFilterParamContainerAttr($filterElement);
+
+  if (location === 'auto' && customContainer !== '') {
+    return 'custom';
+  }
+
+  if (location !== 'auto') {
+    return location;
+  }
+
+  if (dafShouldDeferFilterCountsToLoopBuilder()) {
+    return 'under_filter';
+  }
+
+  if (dafFindArchiveLoopFilterParamTags().length > 0) {
+    return 'above_loop';
+  }
+
+  return 'under_filter';
+};
+
+var dafResolveUnderFilterParamTagsContainer = function ($filterElement) {
+  var $filterTags = $filterElement.find('.filter-param-tags').first();
+  if ($filterTags.length) {
+    return $filterTags;
+  }
+  return jQuery('<div class="filter-param-tags"></div>').appendTo($filterElement);
+};
+
+var dafResolveCustomFilterParamTagsContainer = function (customContainer) {
+  if (!customContainer || customContainer.trim() === '') {
+    return jQuery();
+  }
+  var $customContainer = jQuery(customContainer.trim());
+  if ($customContainer.length === 0) {
+    return jQuery();
+  }
+  var $customTags = $customContainer.find('.filter-param-tags');
+  if ($customTags.length === 0) {
+    $customTags = jQuery('<div class="filter-param-tags"></div>');
+    $customContainer.append($customTags);
+  }
+  return $customTags.eq(0);
+};
+
+/**
+ * Resolve the DOM container for filter parameter tags.
+ */
+var dafResolveFilterParamTagsContainer = function () {
+  var $filterElement = jQuery('#divi_filter');
+  if (!$filterElement.length) {
+    return jQuery();
+  }
+
+  var mode = dafResolveFilterParamLocationMode($filterElement);
+
+  if (mode === 'custom') {
+    var $customTags = dafResolveCustomFilterParamTagsContainer(dafGetFilterParamContainerAttr($filterElement));
+    if ($customTags.length) {
+      return $customTags;
+    }
+    mode = 'under_filter';
+  }
+
+  if (mode === 'above_loop') {
+    var $archiveTags = dafFindArchiveLoopFilterParamTags();
+    if ($archiveTags.length) {
+      return $archiveTags;
+    }
+    return dafResolveUnderFilterParamTagsContainer($filterElement);
+  }
+
+  return dafResolveUnderFilterParamTagsContainer($filterElement);
+};
+
+/**
+ * Find filter item containers for a slug (select/radio use data-filter-option on the item;
+ * Divi 5 text search keeps it on the inner .divi-acf input).
+ */
+var dafFindFilterItemsBySlug = function (slug) {
+  var selector = '.divi-filter-item[data-filter-option="' + slug + '"]';
+  var $items = jQuery(selector);
+  if (!$items.length) {
+    $items = jQuery('.divi-filter-item').filter(function () {
+      return jQuery(this).find('.divi-acf[data-filter-option="' + slug + '"], .divi-acf[data-name="' + slug + '"]').length > 0;
+    });
+  }
+  if (!$items.length) {
+    $items = jQuery('.divi-acf[data-filter-option="' + slug + '"].divi-filter-item');
+  }
+  return $items;
+};
+
+if (typeof window !== 'undefined') {
+  window.dafResolveFilterParamTagsContainer = dafResolveFilterParamTagsContainer;
+  window.dafResolveFilterParamLocationMode = dafResolveFilterParamLocationMode;
+  window.dafGetFilterParamContainerAttr = dafGetFilterParamContainerAttr;
+  window.dafFindArchiveLoopFilterParamTags = dafFindArchiveLoopFilterParamTags;
+  window.dafFindFilterItemsBySlug = dafFindFilterItemsBySlug;
+}
+
 var dafLooksLikeQueryJson = function(queryJson) {
   if (!queryJson || typeof queryJson !== 'string') {
     return false;
@@ -303,6 +2028,218 @@ var dafGetOriginalQuery = function($loopModule) {
   return null;
 };
 
+var dafMetaQueryHasStockClause = function(metaQuery) {
+  if (!metaQuery || typeof metaQuery !== 'object') {
+    return false;
+  }
+  var stack = [metaQuery];
+  while (stack.length) {
+    var mq = stack.pop();
+    if (!mq || typeof mq !== 'object') {
+      continue;
+    }
+    for (var k in mq) {
+      if (!Object.prototype.hasOwnProperty.call(mq, k) || k === 'relation') {
+        continue;
+      }
+      var clause = mq[k];
+      if (!clause || typeof clause !== 'object') {
+        continue;
+      }
+      if (clause.key === '_stock_status') {
+        return true;
+      }
+      if (Object.prototype.toString.call(clause) === '[object Object]' && !Array.isArray(clause)) {
+        stack.push(clause);
+      }
+    }
+  }
+  return false;
+};
+
+var dafCloneJsonSafe = function(obj) {
+  try {
+    return JSON.parse(JSON.stringify(obj));
+  } catch (e) {
+    return null;
+  }
+};
+
+var dafAttrTruthy = function(val) {
+  if (val === undefined || val === null || val === '') {
+    return false;
+  }
+  var s = String(val).toLowerCase();
+  return s === 'on' || s === 'true' || s === '1' || s === 'yes';
+};
+
+var dafEnrichLoopVarJson = function(loopVarJson, $loopModule) {
+  if (!loopVarJson || typeof loopVarJson !== 'string') {
+    return loopVarJson;
+  }
+  try {
+    var loopObj = JSON.parse(loopVarJson);
+    if (!loopObj || typeof loopObj !== 'object') {
+      return loopVarJson;
+    }
+    if (!loopObj.on_sale_toggle && $loopModule && $loopModule.length) {
+      var attrOnSale = $loopModule.attr('data-on-sale-toggle');
+      if (dafAttrTruthy(attrOnSale)) {
+        loopObj.on_sale_toggle = 'on';
+      }
+    }
+    return JSON.stringify(loopObj);
+  } catch (e) {
+    return loopVarJson;
+  }
+};
+
+/**
+ * Divi 5 Archive Loop emits data-loop-var with post_type (template baseline) but omits module
+ * constraints that exist on data-filter-var. On reset we prefer data-loop-var for paging/post__in
+ * reasons — merge those constraints back in so counts and results match first paint.
+ *
+ * WooCommerce "In stock" is often encoded as meta_query (_stock_status) rather than stock_status.
+ */
+var dafMergeResetLoopQueryJson = function(resetLoopJson, baselineJson, $loopModule) {
+  if (!resetLoopJson || typeof resetLoopJson !== 'string') {
+    return baselineJson || resetLoopJson;
+  }
+
+  var baseObj = null;
+  try {
+    baseObj = baselineJson ? JSON.parse(baselineJson) : null;
+  } catch (e) {
+    baseObj = null;
+  }
+
+  var loopObj = null;
+  try {
+    loopObj = JSON.parse(resetLoopJson);
+  } catch (e) {
+    return resetLoopJson;
+  }
+
+  if (!loopObj || typeof loopObj !== 'object') {
+    return resetLoopJson;
+  }
+
+  if (baseObj && typeof baseObj === 'object' && baseObj.stock_status && !loopObj.stock_status) {
+    loopObj.stock_status = baseObj.stock_status;
+  }
+
+  if (!loopObj.stock_status && $loopModule && $loopModule.length) {
+    var attrStock = $loopModule.attr('data-stock_status');
+    if (attrStock) {
+      loopObj.stock_status = attrStock;
+    }
+  }
+
+  if (baseObj && typeof baseObj === 'object' && baseObj.on_sale_toggle && !loopObj.on_sale_toggle) {
+    loopObj.on_sale_toggle = baseObj.on_sale_toggle;
+  }
+
+  if (!loopObj.on_sale_toggle && $loopModule && $loopModule.length) {
+    var attrOnSale = $loopModule.attr('data-on-sale-toggle');
+    if (dafAttrTruthy(attrOnSale)) {
+      loopObj.on_sale_toggle = 'on';
+    }
+  }
+
+  if (baseObj && typeof baseObj === 'object') {
+    var baseHasStockMeta = dafMetaQueryHasStockClause(baseObj.meta_query);
+    var loopHasStockMeta = dafMetaQueryHasStockClause(loopObj.meta_query);
+    if (baseHasStockMeta && !loopHasStockMeta) {
+      if (!loopObj.meta_query || typeof loopObj.meta_query !== 'object') {
+        var clonedMq = dafCloneJsonSafe(baseObj.meta_query);
+        if (clonedMq) {
+          loopObj.meta_query = clonedMq;
+        }
+      } else {
+        var destMq = loopObj.meta_query;
+        var baseMq = baseObj.meta_query;
+        var nextIdx = 0;
+        var dk;
+        for (dk in destMq) {
+          if (Object.prototype.hasOwnProperty.call(destMq, dk) && /^\d+$/.test(dk)) {
+            var num = parseInt(dk, 10);
+            if (num >= nextIdx) {
+              nextIdx = num + 1;
+            }
+          }
+        }
+        for (var bk in baseMq) {
+          if (!Object.prototype.hasOwnProperty.call(baseMq, bk) || bk === 'relation') {
+            continue;
+          }
+          var clause = baseMq[bk];
+          if (clause && typeof clause === 'object' && clause.key === '_stock_status') {
+            var cpy = dafCloneJsonSafe(clause);
+            if (cpy) {
+              destMq[String(nextIdx)] = cpy;
+              nextIdx++;
+            }
+          }
+        }
+        if (typeof destMq.relation === 'undefined' && typeof baseMq.relation === 'string') {
+          destMq.relation = baseMq.relation;
+        }
+      }
+    }
+  }
+
+  return JSON.stringify(loopObj);
+};
+
+/**
+ * Remove encoded filter constraints from a baseline query before /get_count.
+ * URL-synced meta_query (e.g. price range) can remain in client snapshots after reset
+ * even though the filter REST handler already cleared constraints server-side.
+ * Archive Loop include/exclude tax_query clauses are kept so facet counts stay scoped
+ * to the loop baseline (SUP-25964 / SUP-26037).
+ */
+var dafStripEncodedFilterConstraintsForBaselineCount = function(queryJson) {
+  if (!dafLooksLikeQueryJson(queryJson)) {
+    return queryJson;
+  }
+
+  try {
+    var obj = JSON.parse(queryJson);
+    if (!obj || typeof obj !== 'object') {
+      return queryJson;
+    }
+
+    delete obj.meta_query;
+    delete obj.product_price;
+    delete obj.post__in;
+    delete obj.post__not_in;
+    delete obj.post_name__in;
+    delete obj.s;
+    delete obj.search_terms;
+    delete obj.search_terms_count;
+    delete obj.search_orderby_title;
+    delete obj.offset;
+    obj.paged = 1;
+
+    if (obj.orderby === 'post__in') {
+      delete obj.orderby;
+    }
+
+    delete obj.taxonomy;
+    delete obj.term;
+    delete obj.term_id;
+    delete obj.cat;
+    delete obj.category_name;
+    delete obj.tag;
+    delete obj.tag_id;
+    delete obj.product_cat;
+
+    return JSON.stringify(obj);
+  } catch (e) {
+    return queryJson;
+  }
+};
+
 var dafRememberInitialPostIds = function($loopModule) {
   if (!$loopModule || !$loopModule.length) {
     return '';
@@ -310,6 +2247,12 @@ var dafRememberInitialPostIds = function($loopModule) {
 
   var loopKey = dafGetLoopQueryStoreKey($loopModule);
   if (window.dafInitialPostIdsStore[loopKey]) {
+    return window.dafInitialPostIdsStore[loopKey];
+  }
+
+  var hiddenCsv = jQuery('.daf_filter_post_ids').val();
+  if (hiddenCsv && String(hiddenCsv).trim() !== '') {
+    window.dafInitialPostIdsStore[loopKey] = String(hiddenCsv).trim();
     return window.dafInitialPostIdsStore[loopKey];
   }
 
@@ -350,6 +2293,8 @@ var dafGetVisiblePostIds = function($loopModule) {
 
   return ids;
 };
+// Expose for loadmore (separate bundle) so first Load More can seed exclude_posts.
+window.dafGetVisiblePostIds = dafGetVisiblePostIds;
 
 var dafSummarizeQueryForDebug = function(queryJson) {
   if (!queryJson || typeof queryJson !== 'string') {
@@ -766,6 +2711,9 @@ jQuery(document).ready(function ($) {
         if (event.type === 'hide' || event.type === 'cancel') {
           dafActiveDateInput = null;
         }
+        if (event.type === 'apply') {
+          show_hide_reset();
+        }
       }
     }
   );
@@ -882,8 +2830,9 @@ jQuery(document).ready(function ($) {
       }
       event.preventDefault();
       event.stopPropagation();
+      dafExplicitSearchClickAt = Date.now();
       dafMarkSubmitTrigger('explicit-search-click', event);
-      divi_find_filters_to_filter(null, { forceSubmit: true });
+      divi_find_filters_to_filter(null, { forceSubmit: true, triggerElement: event.currentTarget });
     }
   );
 
@@ -892,6 +2841,15 @@ jQuery(document).ready(function ($) {
     var $module = $form.closest('.et_pb_de_mach_filter_posts, .divi_filter_module');
     var isButtonMode = $module.hasClass('updatetype-update_button') || jQuery('#divi_filter').hasClass('updatetype-update_button');
     if (!isButtonMode) {
+      return;
+    }
+    if (
+      dafExplicitSearchClickAt > 0 &&
+      (Date.now() - dafExplicitSearchClickAt) < DAF_EXPLICIT_SEARCH_CLICK_DEDUPE_MS
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      dafLog('state', 'submit-hook', 'Skipping duplicate form submit after search button click');
       return;
     }
     event.preventDefault();
@@ -1122,12 +3080,12 @@ jQuery(document).ready(function ($) {
   });
 
 function setWholeGridLinksTargetBlank() {
-  $('.de_ajax_filter_archive_loop.link_whole_new_tab .bc-link-whole-grid-card a').each(function() {
+  $('.link_whole_new_tab .bc-link-whole-grid-card a').each(function() {
     if ($(this).attr('target') !== '_blank') {
       $(this).attr('target', '_blank');
     }
   });
-  $('.de_ajax_filter_archive_loop.link_whole_new_tab .dmach-grid-item.product a').each(function() {
+  $('.link_whole_new_tab .dmach-grid-item.product a').each(function() {
     if ($(this).attr('target') !== '_blank') {
       $(this).attr('target', '_blank');
     }
@@ -1281,8 +3239,11 @@ jQuery(document).on('divi_filter_completed', function() {
 
 $(document.body).on('click', '.bc-link-whole-grid-card', function (t) {
       var $target = $(t.target);
-      var $newtab = $target.closest(".de_ajax_filter_archive_loop");
-      var url = $(this).data("link-url");
+      var $card = $(this);
+      var openInNewTab = $card.closest('.link_whole_new_tab').length > 0
+        || $card.data('link-new-tab') === 'on'
+        || $card.data('linkNewTab') === 'on';
+      var url = $card.data("link-url");
 
       // If no URL, do nothing
       if (!url) return;
@@ -1312,8 +3273,8 @@ $(document.body).on('click', '.bc-link-whole-grid-card', function (t) {
           return;
       }
 
-      // Open in new tab or same tab depending on class
-      if ($newtab.hasClass("link_whole_new_tab")) {
+      // Open in new tab or same tab depending on module/card setting
+      if (openInNewTab) {
           window.open(url, '_blank');
       } else {
           window.location.href = url;
@@ -1323,22 +3284,25 @@ $(document.body).on('click', '.bc-link-whole-grid-card', function (t) {
   // NOTE: Toggle mode, mobile toggle z-index, and subcategory toggle
   // are now handled by the shared filter-ui.js module via initAllFilterUI() call above
 
-  // Only call show_filter_counts if new loop builder system is not active
-  // The new loop builder (divi-loop-filter.js) has its own show_filter_counts function
-  // Check if new loop builder elements exist to avoid duplicate API calls
-  var hasNewLoopBuilder = document.querySelector('[data-loop-id][data-post-id]') && document.getElementById('de-divi-loop-meta');
-  if (!hasNewLoopBuilder) {
-    show_filter_counts(null, { isInitialLoad: true });
+  // Only defer get_count when D5 loop builder owns the grid (no legacy .main-loop archive on the page).
+  if (!dafShouldDeferFilterCountsToLoopBuilder()) {
+    // Match clear-all / BFCache: count from the loop baseline, not encoded taxonomy/term in data-filter-var.
+    show_filter_counts(null, { isInitialLoad: true, forceBaselineCounts: true });
   }
   var $loadLoop = jQuery(".divi-filter-archive-loop.main-loop");
   var loadOriginalQuery = dafGetOriginalQuery($loadLoop);
   var loadInitialIds = dafRememberInitialPostIds($loadLoop);
-  dafLog('state', 'reset-debug', '[1) ON LOAD] Baseline snapshot', {
+  dafLog('state', 'reset-debug', '[1) First paint] Snapshot before filter AJAX this session', {
     loop_key: dafGetLoopQueryStoreKey($loadLoop),
     visible_ids: dafGetVisiblePostIds($loadLoop),
     initial_post_ids: loadInitialIds,
-    query_summary: dafSummarizeQueryForDebug(loadOriginalQuery)
+    query_summary: dafSummarizeQueryForDebug(loadOriginalQuery),
+    hint: 'This is the server-rendered grid. It is not "filtered page 1" — do not compare it to page 2 filtered results.'
   });
+  window.__dafPaginationDebug = window.__dafPaginationDebug || {};
+  window.__dafPaginationDebug.baseline_initial_post_ids_csv = loadInitialIds || '';
+  // prev_filter_response_visible_ids is set only after a successful filter AJAX (not first paint),
+  // so pagination_overlap.ids_also_on_previous_filter_response is not falsely filled on the first filter run.
   show_hide_reset();
 
   handle_conditional_fields();
@@ -1493,16 +3457,20 @@ $(document.body).on('click', '.bc-link-whole-grid-card', function (t) {
 
 jQuery(document).on('click', 'a.page-numbers', function (e) {
   const $clicked = jQuery(this);
-  const $module = $clicked.closest('.et_pb_module');
-  const $loop = $module.find('.divi-filter-archive-loop');
-  
+  // Ellipsis / non-link page markers are spans; ignore accidental anchors with dots class.
+  if ($clicked.hasClass('dots') || $clicked.hasClass('current')) {
+    e.preventDefault();
+    return;
+  }
+  const $loop = dafResolveArchiveLoopFromPagination($clicked);
+
 if (($loop.length > 0 && typeof filter_ajax_object !== 'undefined' && (filter_ajax_object.ajax_pagination === "1" || filter_ajax_object.ajax_pagination === true))) {
     e.preventDefault();
     e.stopPropagation();
-    const custompage = $clicked.closest('.divi-filter-pagination').data('paginationpage') || 'page';
+    const custompage = dafResolvePaginationQueryKey($clicked, $loop);
     page_clicked = true;
 
-    const current_page = parseInt($clicked.closest('ul').find('.current').text().replace(/,/g, ''));
+    const current_page = parseInt($clicked.closest('ul').find('.current').text().replace(/,/g, ''), 10);
     let new_page = current_page;
 
     if ($clicked.hasClass('next')) {
@@ -1510,7 +3478,11 @@ if (($loop.length > 0 && typeof filter_ajax_object !== 'undefined' && (filter_aj
     } else if ($clicked.hasClass('prev')) {
       new_page = current_page - 1;
     } else {
-      new_page = parseInt($clicked.text());
+      new_page = parseInt($clicked.text().replace(/,/g, ''), 10);
+    }
+
+    if (isNaN(new_page) || new_page < 1) {
+      return;
     }
 
     divi_append_url(custompage, new_page);
@@ -1523,15 +3495,19 @@ if (($loop.length > 0 && typeof filter_ajax_object !== 'undefined' && (filter_aj
     if ($loop.length > 0) {
       e.preventDefault();
       e.stopPropagation();
-      var custompage = $clicked.closest('.divi-filter-pagination').data('paginationpage') || 'page';
-      var current_page = parseInt($clicked.closest('ul').find('.current').text().replace(/,/g, ''));
+      var custompage = dafResolvePaginationQueryKey($clicked, $loop);
+      var current_page = parseInt($clicked.closest('ul').find('.current').text().replace(/,/g, ''), 10);
       var new_page = current_page;
       if (jQuery(this).hasClass('next')) {
         new_page = current_page + 1;
       } else if (jQuery(this).hasClass('prev')) {
         new_page = current_page - 1;
       } else {
-        new_page = parseInt(jQuery(this).text());
+        new_page = parseInt(jQuery(this).text().replace(/,/g, ''), 10);
+      }
+
+      if (isNaN(new_page) || new_page < 1) {
+        return;
       }
 
       divi_append_url(custompage, new_page);
@@ -1670,25 +3646,7 @@ jQuery(document).on('change', '.orderby', function (e) {
 });
 
 jQuery(".radio-label").click(function () {
-
-  var radiobutton_val = jQuery(this).attr("data-value"),
-      parent = jQuery(this).closest(".et_pb_contact_field_options_list"),
-      $field = jQuery(this).closest('.et_pb_contact_field_radio'),
-      labelTitle = jQuery(this).attr('title') || '',
-      linkedInput = $field.find('input').eq(0);
-  parent.find('input[type="radio"]').prop("checked", false);
-  //parent.find('input[value="' + radiobutton_val + '"]').trigger("click");
-  console.log('[DAF][filter-tags] label click', {
-    dataValue: radiobutton_val,
-    title: labelTitle,
-    filterName: linkedInput.attr('data-name') || '',
-    inputValue: linkedInput.val() || '',
-    parentCatId: $field.attr('data_parent_cat_id') || '',
-    catId: $field.attr('data_cat_id') || '',
-    preventCollapse: $field.attr('data_prevent_collapse') || '',
-    isCollapsible: $field.hasClass('is-collapsible')
-  });
-
+  jQuery(this).closest(".et_pb_contact_field_options_list").find('input[type="radio"]').prop("checked", false);
 });
 
 function set_sync_field( obj ) {
@@ -1778,19 +3736,19 @@ function divi_append_url(filter_item_name, filter_item_val) {
   var isPageParam = name && (pageParams.indexOf(name) > -1 || /_page$/.test(name));
   
   if (isPageParam) {
-    pageParams.forEach(function(param) {
+    // Only drop core WP pagination keys that conflict; keep other Archive Loops' *_page params.
+    ['page', 'paged'].forEach(function(param) {
       var regex = new RegExp("([?&])" + param + "=([^#&]*)", "g");
       url = url.replace(regex, function(match, prefix) {
         return prefix === '?' ? '?' : '';
       });
     });
-    url = url.replace(/([?&])(\w+_page)=([^#&]*)/g, function(match, prefix) {
-      return prefix === '?' ? '?' : '';
-    });
     url = url.replace(/\?&/, '?').replace(/&&/g, '&').replace(/[?&]$/, '');
   }
 
-  //filter_item_val = encodeURIComponent(filter_item_val);
+  if (filter_item_val !== '' && filter_item_val !== null && filter_item_val !== undefined) {
+    filter_item_val = encodeURIComponent(String(filter_item_val));
+  }
   if (url.indexOf('?') === -1) {
     // if no parameters set
     if (filter_item_val !== '') {
@@ -1833,6 +3791,19 @@ function divi_append_url(filter_item_name, filter_item_val) {
 };
 
 function divi_filter_params(type, slug, value, name, filter_param_type, iris_to, irs_from) {
+  if (!dafIsFilterParamDisplayEnabledForSlug(slug)) {
+    jQuery('.param-' + slug).remove();
+    return;
+  }
+
+  if (type === 'select') {
+    var $slugSelect = dafGetFilterSelectBySlug(slug);
+    if ($slugSelect.length && dafIsUnselectedFilterValue($slugSelect.val())) {
+      jQuery('.param-' + slug).remove();
+      return;
+    }
+  }
+
   var find_filter_param_tags = function(filterSlug) {
     return jQuery('.param-' + filterSlug);
   };
@@ -1860,23 +3831,27 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
   if ( (typeof value !== 'undefined') && ( typeof value !== 'object' ) ) {
     var addTag = false;
 
-    jQuery('.divi-filter-item[data-filter-option="' + slug + '"]').each(function () {
+    dafFindFilterItemsBySlug(slug).each(function () {
       var $filterItem = jQuery(this);
       var itemName = $filterItem.closest('.search_filter_cont').find('.et_pb_contact_field_options_title').text();
       var canProcessItem = (itemName === name) || (itemName || '').trim() === (name || '').trim() || $filterItem.find('.divi-acf[data-name="' + slug + '"]').length > 0;
       if (canProcessItem) {
         if ($filterItem.find('.divi-acf').eq(0).is("select")) {
+          var $select = $filterItem.find('.divi-acf').eq(0);
+          var selectedVal = ($select.val() || '').toString().trim();
+          if (dafIsUnselectedFilterValue(selectedVal)) {
+            jQuery('.param-' + slug).remove();
+            addTag = false;
+            return false;
+          }
           if (($filterItem.find('.divi-acf option:selected').text().trim() === value) || ($filterItem.find('.divi-acf option:selected').val() === "" && value === "")) {
             $filterItem.find('.divi-acf').eq(0).find('option').each(function () {
               if (!jQuery(this).is(":selected")) {
                 remove_filter_param_tag_by_value(slug, jQuery(this).text().trim());
-              } else {
+              } else if (!dafIsUnselectedFilterValue(jQuery(this).val())) {
                 addTag = true;
               }
             });
-            /* if (jQuery('.param-' + slug + '[data-value="' + value.replace(/\"/g, '\\"') + '"]').length == 0) {
-              addTag = true;
-            } */
           }
         } else {
           if ($filterItem.hasClass('divi-checkboxmulti')) {
@@ -1888,14 +3863,6 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
               return (titleMatch !== '' && titleMatch === valueMatch) || (dataValueMatch !== '' && dataValueMatch === valueMatch);
             });
 
-            console.log('[DAF][filter-tags] checkboxmulti match attempt', {
-              slug: slug,
-              incomingValue: value,
-              incomingName: name,
-              filterItemName: itemName,
-              matchingLabels: $matchingLabels.length
-            });
-
             if ($matchingLabels.length > 0) {
               if (has_filter_param_tag_by_value(slug, value)) {
                 remove_filter_param_tag_by_value(slug, value);
@@ -1903,12 +3870,6 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
               if ($matchingLabels.closest('.et_pb_contact_field_radio').find('input:checked').length > 0) {
                 addTag = true;
               }
-            } else {
-              console.log('[DAF][filter-tags] checkboxmulti no label match', {
-                slug: slug,
-                incomingValue: value,
-                incomingName: name
-              });
             }
           } else {
             var $singleMatchingLabels = $filterItem.find('.radio-label').filter(function () {
@@ -1932,19 +3893,20 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
                 } 
               });
           }
+
+          if (!addTag) {
+            var $textInput = $filterItem.find('.divi-acf[data-filtertype="textsearch"], .divi-acf[type="text"]:not(.js-range-slider):not(.divi-acf-map):not(.js-datepicker)').first();
+            if ($textInput.length && value !== '') {
+              var inputVal = normalize_filter_match_value($textInput.val());
+              var valueMatch = normalize_filter_match_value(value);
+              if (inputVal === valueMatch || inputVal === '') {
+                addTag = true;
+              }
+            }
+          }
         }
       }
     });
-
-    if ((type === "checkbox" || type === "radio") && addTag !== true && value !== "") {
-      console.log('[DAF][filter-tags] tag NOT added', {
-        slug: slug,
-        value: value,
-        name: name,
-        type: type,
-        reason: 'No checked input matched display/data value in current filter item'
-      });
-    }
 
 
     if (addTag === true && value !== "") {
@@ -1976,23 +3938,10 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
         }
 
           var $filterElement = jQuery('#divi_filter');
-          var customContainer = '';
+          var locationMode = dafResolveFilterParamLocationMode($filterElement);
+          var customContainer = dafGetFilterParamContainerAttr($filterElement);
           
-          // Check parent elements for data-filter-param-container (works for both Gutenberg and Divi-5)
-          $filterElement.parents().each(function() {
-            var containerAttr = jQuery(this).attr('data-filter-param-container');
-            if (containerAttr && containerAttr.trim() !== '') {
-              customContainer = containerAttr;
-              return false; // Break the loop
-            }
-          });
-          
-          // Fall back to reading from #divi_filter element itself
-          if (!customContainer || customContainer.trim() === '') {
-            customContainer = $filterElement.attr('data-filter-param-container') || '';
-          }
-          
-          if (customContainer && customContainer.trim() !== '') {
+          if (locationMode === 'custom' && customContainer !== '') {
             // Search entire document for the custom container (can be outside Filter Posts module)
             var $customContainer = jQuery(customContainer.trim());
             if ($customContainer.length > 0) {
@@ -2029,51 +3978,16 @@ function divi_filter_params(type, slug, value, name, filter_param_type, iris_to,
               tryAppendToCustomContainer();
             }
           } else {
-            // filterParamContainer is empty - use default .filter-param-tags with Archive Loop priority
-            // Priority: Archive Loop first, then Filter Posts
-            // Archive Loop's filter-param-tags is inside .et_pb_de_mach_archive_loop module
-            // Filter Posts' filter-param-tags is inside #divi_filter
-            var $archiveTags = null;
-            
-            // Method 1: Find Archive Loop module by class and look for filter-param-tags within it
-            var $archiveModule = jQuery('.et_pb_de_mach_archive_loop').first();
-            if ($archiveModule.length > 0) {
-              $archiveTags = $archiveModule.find('.filter-param-tags').first();
-            }
-            
-            // Method 2: Look for filter-param-tags that is NOT inside #divi_filter (Archive Loop)
-            if (!$archiveTags || $archiveTags.length === 0) {
-              $archiveTags = jQuery('.filter-param-tags').filter(function() {
-                return !jQuery(this).closest('#divi_filter').length && jQuery(this).closest('.et_pb_de_mach_archive_loop').length > 0;
-              }).first();
-            }
-            
-            // Method 3: Look for filter-param-tags near filtered-posts-cont (Archive Loop structure)
-            if (!$archiveTags || $archiveTags.length === 0) {
-              var $filteredPostsCont = jQuery('.filtered-posts-cont').first();
-              if ($filteredPostsCont.length > 0 && $filteredPostsCont.find('.divi-filter-archive-loop').length > 0) {
-                $archiveTags = $filteredPostsCont.siblings('.filter-param-tags').first();
-                if ($archiveTags.length === 0) {
-                  $archiveTags = $filteredPostsCont.parent().find('.filter-param-tags').first();
-                }
+            var $defaultTags = dafResolveFilterParamTagsContainer();
+            if ($defaultTags && $defaultTags.length > 0) {
+              $defaultTags.append(tag);
+            } else if ($filterElement.length > 0) {
+              var $filterParamTags = $filterElement.find('.filter-param-tags');
+              if ($filterParamTags.length === 0) {
+                $filterParamTags = jQuery('<div class="filter-param-tags"></div>');
+                $filterElement.append($filterParamTags);
               }
-            }
-            
-            // If Archive Loop tags found, use it
-            if ($archiveTags && $archiveTags.length > 0) {
-              $archiveTags.eq(0).append(tag);
-            } else {
-              // Archive Loop not found - fallback to Filter Posts or existing logic
-              if (jQuery('.main-loop .filter-param-tags').length > 0) {
-                jQuery('.main-loop .filter-param-tags').eq(0).append(tag);
-              } else if ($filterElement.length > 0) {
-                var $filterParamTags = $filterElement.find('.filter-param-tags');
-                if ($filterParamTags.length === 0) {
-                  $filterParamTags = jQuery('<div class="filter-param-tags"></div>');
-                  $filterElement.append($filterParamTags);
-                }
-                $filterParamTags.eq(0).append(tag);
-              }
+              $filterParamTags.eq(0).append(tag);
             }
           }
       }
@@ -2143,14 +4057,18 @@ jQuery(document).on('click', '.remove-filter', function () {
   var _clicked = jQuery(this);
 
   // get .divi-filter-item name="filter" and then check if it has select, checkbox, radio, range, text as a child and then change the type to be that if it is different (data-field_type)
-  var check_type = jQuery('.divi-filter-item[data-filter-option="' + filter + '"]').find('.divi-acf').eq(0).data('field_type');
-  
+  var $filterItems = dafFindFilterItemsBySlug(filter);
+  var check_type = $filterItems.find('.divi-acf').eq(0).data('field_type');
+  var check_filtertype = $filterItems.find('.divi-acf').eq(0).data('filtertype');
+
   // if check_type is not undefined, then change the type to be that
   if (typeof check_type !== 'undefined') {
     type = check_type;
+  } else if (check_filtertype === 'textsearch') {
+    type = 'textsearch';
   }
 
-  jQuery('.divi-filter-item[data-filter-option="' + filter + '"]').each(function () {
+  $filterItems.each(function () {
     var filter_found = false;
 
     if (type === "radio" || type === "checkbox") {
@@ -2179,18 +4097,26 @@ jQuery(document).on('click', '.remove-filter', function () {
       slider_instance.reset();
       filter_found = true;
     } else if (type === "select") {
-      if (jQuery(this).find('option:selected').text() === value) {
-        if (filter === current_taxonomy && current_taxonomy_term === jQuery(this).val()) {
+      // Reset the select for this filter when its param tag is removed. Do not require
+      // option text to match data-value — WPML/translations can make the tag label differ
+      // from the selected option's visible text while the URL/filter state still matches.
+      var $targetSelects = jQuery('.et_pb_contact_select[data-name="' + filter + '"]');
+      if (!$targetSelects.length) {
+        $targetSelects = jQuery(this).find('select[data-name="' + filter + '"]');
+      }
+      if ($targetSelects.length) {
+        var selectedVal = String($targetSelects.first().val() || '');
+        if (filter === current_taxonomy && current_taxonomy_term === selectedVal) {
           jQuery('.divi-filter-archive-loop.main-loop').attr("data-current-taxterm", '');
         }
         filter_found = true;
-        jQuery('.et_pb_contact_select[data-name="' + filter + '"]').prop('selectedIndex', 0);
+        $targetSelects.prop('selectedIndex', 0).trigger('change');
       }
-    } else if (type === "text") {
+    } else if (type === "text" || type === "input" || type === "textsearch") {
       var $text = jQuery('input[data-name="' + filter + '"]');
-      $text.val('');
+      $text.val('').trigger('change');
       filter_found = true;
-      jQuery('param-s').remove();
+      jQuery('.param-' + filter).remove();
     }
 
     if (filter_found === true) {
@@ -2219,6 +4145,22 @@ function divi_find_filters_to_filter($loop=null, options={}) {
       filterName === 'product_tag' ||
       filterName.indexOf('pa_') === 0
     );
+  }
+
+  function daf_normalize_native_multiselect_val(rawValue) {
+    if (rawValue === null || typeof rawValue === 'undefined') {
+      return '';
+    }
+
+    if (Array.isArray(rawValue)) {
+      return rawValue
+        .filter(function(value) {
+          return value !== null && String(value).trim() !== '';
+        })
+        .join(',');
+    }
+
+    return rawValue;
   }
 
   function divi_normalize_taxonomy_filter_val(rawValue) {
@@ -2427,100 +4369,56 @@ function divi_find_filters_to_filter($loop=null, options={}) {
               filter_checked = (filter_item_val !== '' && filter_item_val !== null ) ? true : false;
           if ( filter_item_val === null ) filter_item_val = '';
           if (filter_checked) {
+            divi_append_url(filter_item_name, filter_item_val);
             var map_radius = jQuery(this).find('.divi-acf-map-radius').val();
             divi_append_url('map_radius', map_radius);
             var map_radius_unit = jQuery(this).find('.divi-acf-map-radius').data('radius-type');
             divi_append_url('map_radius_unit', map_radius_unit);
           }
-        } else if (current_filter_type === 'datepicker') {
+        } else if (current_filter_type === 'datepicker' || current_filter_type === 'date_picker') {
           var $dateInput = jQuery(this).find('.divi-acf').eq(0),
               filter_item_name = $dateInput.data("name"),
               filter_item_id = $dateInput.attr("id"),
-              start_date = $dateInput.attr("data-start_date"),
-              end_date = $dateInput.attr("data-end_date"),
-              date_format = ($dateInput.attr("data-date_format") || '').toString().trim(),
-              date_field_type = $dateInput.attr("data-field_type"),
-              filter_item_val = '',
-              filter_checked = false;
-          var parseDateForFilter = function(rawDate, configuredFormat) {
-            if (!rawDate && rawDate !== 0) {
-              return null;
-            }
-
-            var dateValue = String(rawDate).trim();
-            if (dateValue === '') {
-              return null;
-            }
-
-            var formats = [];
-            if (configuredFormat !== '') {
-              formats.push(configuredFormat);
-            }
-
-            formats = formats.concat([
-              'MM/DD/YYYY',
-              'M/D/YYYY',
-              'DD/MM/YYYY',
-              'D/M/YYYY',
-              'YYYY-MM-DD',
-              'YYYYMMDD'
-            ]);
-
-            for (var fi = 0; fi < formats.length; fi++) {
-              var strictParsed = moment(dateValue, formats[fi], true);
-              if (strictParsed.isValid()) {
-                return strictParsed;
-              }
-            }
-
-            var lenientParsed = moment(dateValue);
-            if (lenientParsed.isValid()) {
-              return lenientParsed;
-            }
-
-            return null;
-          };
-          // Only include date in filter when the user has actually selected a date (input has a value).
-          // data-start_date/data-end_date can be set to today by the datepicker on init even when the field looks empty.
-          var inputVal = ( $dateInput.val() || '' ).toString().trim();
-          if ( inputVal !== '' && start_date !== '' && start_date !== undefined && end_date !== '' && end_date !== undefined ) {
-            var startMoment = parseDateForFilter(start_date, date_format);
-            var endMoment = parseDateForFilter(end_date, date_format);
-
-            if (startMoment && endMoment) {
-            if ( date_field_type === 'range' ) {
-              // For "between dates", do not trigger on the first picked date.
-              if ( !startMoment.isSame(endMoment, 'day') ) {
-                filter_item_val = startMoment.format('YYYYMMDD') + ';' + endMoment.format('YYYYMMDD');
-              }
-            } else if ( !startMoment.isSame(endMoment, 'day') ) {
-              filter_item_val = startMoment.format('YYYYMMDD') + ';' + endMoment.format('YYYYMMDD');
-            } else {
-              filter_item_val = startMoment.format('YYYYMMDD');
-            }
-            }
-          }
-
-          if ( typeof filter_item_val === 'undefined' ) {
-            filter_item_val = '';
-          }
-
-          if ( filter_item_val !== '' ) {
-            filter_checked = true;
-          }
+              filter_item_val = dafCollectDatepickerFilterValue($dateInput),
+              filter_checked = (filter_item_val !== '');
 
           if ( filter_checked ) {
             divi_append_url( filter_item_name, filter_item_val );
           }
         } else {
-          var filter_item_name = jQuery(this).find('.divi-acf').eq(0).data("name"),
-              filter_item_id = jQuery(this).find('.divi-acf').eq(0).attr("id"),
-              filter_item_val = jQuery(this).find('.divi-acf').eq(0).val(),
+          var $fallbackField = jQuery(this).find('.divi-acf').eq(0);
+          var filter_item_name = $fallbackField.data("name"),
+              filter_item_id = $fallbackField.attr("id"),
+              filter_item_val = $fallbackField.val(),
               filter_checked = ( filter_item_val !== null && filter_item_val !== '') ? true : false;
 
           if ( filter_item_val === null ) filter_item_val = '';
 
-          if (jQuery(this).find('.divi-acf').eq(0).attr('data-filtertype') === 'rangeslider') {
+          // Unchecked checkbox/radio .val() still returns the option value attribute.
+          // Never treat that as an active filter selection.
+          if ( $fallbackField.is('input[type="checkbox"], input[type="radio"]') ) {
+            var fallbackChecked = jQuery(this).find('input:checked').filter(function () {
+              return jQuery(this).val() !== '';
+            });
+            if ( fallbackChecked.length > 0 ) {
+              var fallbackVals = [];
+              fallbackChecked.each(function () {
+                fallbackVals.push(jQuery(this).val());
+              });
+              filter_item_val = fallbackVals.join(',');
+              filter_checked = true;
+            } else {
+              filter_item_val = '';
+              filter_checked = false;
+            }
+          }
+
+          if ( $fallbackField.is('select') && $fallbackField.prop('multiple') ) {
+            filter_item_val = daf_normalize_native_multiselect_val(filter_item_val);
+            filter_checked = ( filter_item_val !== '' );
+          }
+
+          if ($fallbackField.attr('data-filtertype') === 'rangeslider') {
 
 
             var $slider = jQuery(this).find('.divi-acf').eq(0);
@@ -2621,8 +4519,13 @@ function divi_find_filters_to_filter($loop=null, options={}) {
     jQuery.each(all_filter_names, function (ind, filter_name) {
       var filter_index = filter_item_name_arr.indexOf(filter_name);
       if (filter_index > -1) {
-        // Filter has a value, update URL with that value
-        divi_append_url(filter_name, filter_item_val_arr[filter_index]);
+        var urlVal = filter_item_val_arr[filter_index];
+        try {
+          urlVal = decodeURIComponent(urlVal);
+        } catch (eDecode) {
+          urlVal = filter_item_val_arr[filter_index];
+        }
+        divi_append_url(filter_name, urlVal);
       } else {
         // Filter has no value (e.g., "All" selected), remove it from URL
         divi_append_url(filter_name, '');
@@ -2632,6 +4535,18 @@ function divi_find_filters_to_filter($loop=null, options={}) {
 
   if (filter_value_exist === false) {
     var url = document.location.href;
+    var preservedDiag = {};
+    try {
+      var _presUrl = new URL(url);
+      if (_presUrl.searchParams.get('daf_debug')) {
+        preservedDiag.daf_debug = _presUrl.searchParams.get('daf_debug');
+      }
+      if (_presUrl.searchParams.get('debug')) {
+        preservedDiag.debug = _presUrl.searchParams.get('debug');
+      }
+    } catch (ePres) {
+      preservedDiag = {};
+    }
     // Remove ?filter=true& or &filter=true or just ?filter=true
     var newurl = url
       .replace('?filter=true&', '?')   // case: ?filter=true&other=val
@@ -2643,6 +4558,21 @@ function divi_find_filters_to_filter($loop=null, options={}) {
       newurl = newurl.slice(0, -1);
     }
 
+    if (preservedDiag.daf_debug || preservedDiag.debug) {
+      try {
+        var _clean = new URL(newurl);
+        if (preservedDiag.daf_debug) {
+          _clean.searchParams.set('daf_debug', preservedDiag.daf_debug);
+        }
+        if (preservedDiag.debug) {
+          _clean.searchParams.set('debug', preservedDiag.debug);
+        }
+        newurl = _clean.toString();
+      } catch (eMerge) {
+        // keep newurl as-is
+      }
+    }
+
     window.history.replaceState(null, null, newurl);
   }
 
@@ -2652,14 +4582,29 @@ function divi_find_filters_to_filter($loop=null, options={}) {
 
   if (typeof $loop !== 'undefined' && $loop instanceof jQuery && $loop.length > 0) {
     // $loop is defined, is a jQuery object, and has at least one element
-    var order_changed = $loop.attr("data-sortchanged");
+    var order_changed = dafNormalizeArchiveLoopTarget($loop).attr("data-sortchanged");
   } else {
     // Fallback or handle the case where $loop is not available
     var $main_filtered_posts = jQuery(".divi-filter-archive-loop.main-loop");
   }
 
-  var update_via_button = jQuery("#divi_filter").hasClass('updatetype-update_button');
+  // Multiple Filter Posts modules can use different update methods. Only defer AJAX when
+  // the interaction came from a button-mode module (not from an on-change module).
   var force_submit = !!(options && options.forceSubmit);
+  var $triggerEl = (options && options.triggerElement)
+    ? jQuery(options.triggerElement)
+    : jQuery(document.activeElement || []);
+  var $triggerFilterModule = $triggerEl.closest('.divi_filter_module');
+  var triggeredByOnChangeModule =
+    $triggerFilterModule.length > 0 && $triggerFilterModule.hasClass('updatetype-update_field');
+  var update_via_button;
+  if (triggeredByOnChangeModule) {
+    update_via_button = false;
+  } else if ($triggerFilterModule.length > 0) {
+    update_via_button = $triggerFilterModule.hasClass('updatetype-update_button');
+  } else {
+    update_via_button = jQuery('#divi_filter').hasClass('updatetype-update_button');
+  }
   var $activeElement = jQuery(document.activeElement || []);
   var active_element_submit_trigger =
     $activeElement.length > 0 &&
@@ -2678,6 +4623,7 @@ function divi_find_filters_to_filter($loop=null, options={}) {
   if (
     update_via_button &&
     !explicit_submit_trigger &&
+    !is_first_load &&
     reset_filter_clicked !== true &&
     page_clicked !== true &&
     order_changed !== 'true' &&
@@ -2702,13 +4648,64 @@ function divi_find_filters_to_filter($loop=null, options={}) {
   }
 
   if ( current_url !== changed_url || is_first_load || reset_filter_clicked === true || page_clicked === true || order_changed === 'true' || explicit_submit_trigger || filter_by_address ) {
-    divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item_val_arr, filter_input_type_arr,$loop);
+    if (dafShouldDeferFilterCountsToLoopBuilder()) {
+      dafLog('state', 'loop-builder', 'Skipping legacy divi_filter_posts — Divi 5 Loop Builder handles grid updates', {
+        filter_count: filter_item_name_arr.length,
+        url_changed: current_url !== changed_url
+      });
+    } else {
+      divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item_val_arr, filter_input_type_arr, $loop, {
+        forceSubmit: explicit_submit_trigger
+      });
+    }
   }
 }
 
-function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item_val_arr, filter_input_type_arr,$loop=null) {
+function dafAbortInFlightGetCount(reason) {
+  if (typeof count_ajax_request !== 'undefined' && count_ajax_request && typeof count_ajax_request.abort === 'function') {
+    count_ajax_request.abort();
+  }
+  is_count_requesting = false;
+  if (reason) {
+    dafLog('state', 'get_count', reason);
+  }
+}
+
+function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item_val_arr, filter_input_type_arr, $loop=null, filterOptions={}) {
       //var $main_filtered_posts = $loop ?? jQuery(".divi-filter-archive-loop.main-loop");
       var $main_filtered_posts = (typeof $loop !== 'undefined' && $loop !== null) ? $loop : jQuery(".divi-filter-archive-loop.main-loop");
+      $main_filtered_posts = dafNormalizeArchiveLoopTarget($main_filtered_posts);
+
+      var paginationJustClicked = (page_clicked === true);
+      var hasIncomingFieldFilters = false;
+      var incomingFilterIndex;
+      for (incomingFilterIndex = 0; incomingFilterIndex < filter_item_val_arr.length; incomingFilterIndex++) {
+        if (!dafFilterValueLooksInactive(filter_item_val_arr[incomingFilterIndex])) {
+          hasIncomingFieldFilters = true;
+          break;
+        }
+      }
+      var shouldAbortInFlightFilter = !!(
+        filterOptions &&
+        (filterOptions.forceSubmit === true || hasIncomingFieldFilters)
+      );
+      if (is_filtering && !paginationJustClicked) {
+        if (
+          shouldAbortInFlightFilter &&
+          typeof filter_ajax_request !== 'undefined' &&
+          filter_ajax_request &&
+          typeof filter_ajax_request.abort === 'function'
+        ) {
+          dafLog('state', 'filter', 'Aborting in-flight filter request for newer user filter');
+          filter_ajax_request.abort();
+          is_filtering = false;
+        } else {
+          dafLog('state', 'filter', 'Skipping duplicate filter request (already in flight)');
+          return;
+        }
+      }
+      page_clicked = false;
+      dafAbortInFlightGetCount('Aborting in-flight get_count before filter REST');
 
       // Try to get layout ID from multiple sources to ensure we use the correct one
       // This ensures we use the same layout that was used to render the original items
@@ -2791,7 +4788,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       loop_current_page = $main_filtered_posts.attr("data-current-page"),
       loop_custom_page = $main_filtered_posts.attr("data-custom-page"),
       loop_base_url = $main_filtered_posts.attr("data-base-url"),
-      loadmore_icon = $main_filtered_posts.find(".divi-loadmore").attr("data-icon"),
+      loadmore_icon = $main_filtered_posts.find(".dmach-loadmore, .divi-loadmore").first().attr("data-icon"),
       link_wholegrid = $main_filtered_posts.attr("data-link_wholegrid"),
       link_wholegrid_external = $main_filtered_posts.attr("data-wholegrid-external"),
       link_wholegrid_external_acf = $main_filtered_posts.attr("data-wholegrid-external_acf"),
@@ -2799,6 +4796,15 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       onload_tags = $main_filtered_posts.attr('data-onload_tags'),
       onload_taxonomy = $main_filtered_posts.attr('data-onload_tax'),
       onload_terms = $main_filtered_posts.attr('data-onload_terms');
+
+  var $stockVisibilityModule = $main_filtered_posts.closest('.et_pb_row').find('#divi_filter.divi_filter_module').first();
+  if (!$stockVisibilityModule.length) {
+    $stockVisibilityModule = $main_filtered_posts.closest('.et_pb_section').find('#divi_filter.divi_filter_module').first();
+  }
+  if (!$stockVisibilityModule.length) {
+    $stockVisibilityModule = jQuery('#divi_filter.divi_filter_module').first();
+  }
+  var stock_visibility_mode = $stockVisibilityModule.attr('data-stock-visibility-mode') || 'inherit';
   
   // Fallback: If sortorder is empty but orderby_value is set, parse orderby_value
   // This handles cases where data attributes weren't set on initial page load
@@ -2870,6 +4876,9 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     if (input_type === "divi-checkboxsingle" || input_type === "divi-checkboxmulti" || input_type === "customcategory" || input_type === "customtag") {
 
       if (jQuery(this).is('select')) {
+        if (jQuery(this).prop('multiple')) {
+          filter_item_val = daf_normalize_native_multiselect_val(filter_item_val);
+        }
         if (!jQuery(this).closest('.search_filter_cont').hasClass('condition-field') || jQuery(this).find('option:selected').data('type') !== 'has-child') {
           if (filter_item_val !== "") {
             data_fields.push({
@@ -2953,6 +4962,9 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
         }
       }
     } else if (input_type === "customtaxonomy") {
+      if (jQuery(this).is('select') && jQuery(this).prop('multiple')) {
+        filter_item_val = daf_normalize_native_multiselect_val(filter_item_val);
+      }
       if (filter_item_val !== "") {
         data_fields.push({
           fieldList: [{
@@ -3000,25 +5012,9 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           }]
         });
       }
-    } else if (input_type === "datepicker") {
+    } else if (input_type === "datepicker" || input_type === "date_picker") {
       var $dateInput = jQuery(this);
-      var start_date = $dateInput.attr("data-start_date");
-      var end_date = $dateInput.attr("data-end_date");
-      var date_field_type = $dateInput.attr("data-field_type");
-      var input_val = ($dateInput.val() || '').toString().trim();
-      var filter_item_val = '';
-
-      if ( input_val !== '' && start_date !== '' && end_date !== '' ) {
-        if ( date_field_type === 'range' ) {
-          if ( start_date !== end_date ) {
-            filter_item_val = start_date + ';' + end_date;
-          }
-        } else if ( start_date !== end_date ) {
-          filter_item_val = start_date + ';' + end_date;
-        } else {
-          filter_item_val = start_date;
-        }
-      }
+      filter_item_val = dafCollectDatepickerFilterValue($dateInput);
       if (filter_item_val !== "" ) {
         data_fields.push({
           fieldList: [{
@@ -3094,6 +5090,13 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     if (field.type === 'search' || field.name === 's') {
       return true;
     }
+    if (
+      (field.type === 'datepicker' || field.type === 'date_picker' || field.type === 'range' || field.type === 'rangeslider') &&
+      field.val &&
+      String(field.val).trim() !== ''
+    ) {
+      return true;
+    }
     return !!activeFieldNames[field.name];
   });
 
@@ -3102,9 +5105,43 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
   if (dfHasQuery && reset_filter_clicked !== true) {
     try {
       var dfUrlParams = new URLSearchParams(window.location.search);
-      var dfSkipParams = { filter: 1, page: 1, p_page: 1, paged: 1, orderby: 1, is_search: 1, post_type: 1, security: 1, action: 1 };
+      var dfSkipParams = {
+        filter: 1,
+        page: 1,
+        p_page: 1,
+        paged: 1,
+        orderby: 1,
+        is_search: 1,
+        post_type: 1,
+        security: 1,
+        action: 1,
+        // Non-filter/system params that must never become meta filters.
+        page_id: 1,
+        p: 1,
+        preview: 1,
+        preview_id: 1,
+        preview_nonce: 1,
+        daf_debug: 1,
+        lang: 1,
+        // FOX/WOOCS and WPML currency switchers use ?currency= in the URL; not a product filter.
+        currency: 1,
+        woocs_currency: 1,
+        // Map radius UI params (handled via map_address / map_radius types and server radius logic).
+        map_radius: 1,
+        map_radius_unit: 1,
+        map_address_lat: 1,
+        map_address_lng: 1,
+        acf_map_lat: 1,
+        acf_map_lng: 1,
+        acf_map_field: 1,
+        acf_map_radius: 1,
+        acf_map_radius_type: 1,
+        indirizzo: 1
+      };
       dfUrlParams.forEach(function (dfVal, dfKey) {
         if (dfSkipParams[dfKey]) return;
+        // CPT/archive pagination uses {post_type}_page in the URL; never treat as a filter (e.g. transactions_page).
+        if (/_page$/i.test(dfKey)) return;
         if (dfKey.indexOf('utm_') === 0 || dfKey === 'gclid' || dfKey === 'fbclid') return;
         if (dfVal === '' || dfVal === null) return;
         var dfFound = false;
@@ -3113,14 +5150,23 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           dfFound = true;
           if (!dfO.fieldList[0].val || String(dfO.fieldList[0].val).trim() === '') dfO.fieldList[0].val = dfVal;
         });
-        if (!dfFound) data_fields.push({ fieldList: [{ name: dfKey, val: dfVal, type: 'other', acf_type: '', val_type: '' }] });
+        if (!dfFound) {
+          var dfFieldType = dafInferDatepickerFieldTypeForName(dfKey);
+          if (!dfFieldType && /^\d{8}(;\d{8})?$/.test(String(dfVal))) {
+            dfFieldType = 'datepicker';
+          }
+          if (!dfFieldType) {
+            dfFieldType = 'other';
+          }
+          data_fields.push({ fieldList: [{ name: dfKey, val: dfVal, type: dfFieldType, acf_type: '', val_type: '' }] });
+        }
         var dfIdx = filter_item_name_arr.indexOf(dfKey);
         if (dfIdx === -1) {
           filter_item_name_arr.push(dfKey);
           filter_item_id_arr.push('');
-          filter_item_val_arr.push(encodeURI(dfVal));
+          filter_item_val_arr.push(encodeURIComponent(dfVal));
           filter_input_type_arr.push('');
-        } else if (!filter_item_val_arr[dfIdx] || filter_item_val_arr[dfIdx] === '') filter_item_val_arr[dfIdx] = encodeURI(dfVal);
+        } else if (!filter_item_val_arr[dfIdx] || filter_item_val_arr[dfIdx] === '') filter_item_val_arr[dfIdx] = encodeURIComponent(dfVal);
       });
     } catch (dfE) {}
   }
@@ -3135,6 +5181,13 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
   if (loadmore === 'on') {
     // Use loop's current page so each Load More request fetches the next page (fixes D4 duplicate posts)
     current_page = parseInt(loop_current_page, 10) || 1;
+
+    // Align with the URL when the server HTML still has page 1 (e.g. ?filter=true&page=2 on first paint).
+    var urlPageForLoadmore = dafParseArchiveUrlPageNum(loop_custom_page);
+    if (urlPageForLoadmore > 1 && current_page === 1) {
+      current_page = urlPageForLoadmore;
+      $main_filtered_posts.attr('data-current-page', String(urlPageForLoadmore));
+    }
 
     // Sort changes after Load More must always restart from page 1.
     // Also preserve the total loaded count so we can re-fetch all loaded items in sorted order.
@@ -3163,7 +5216,10 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     // If a real filter action runs after Load More, force page back to 1 so we don't
     // request a deep page of a newly filtered set (which can return too few/no posts).
     // Keep sort/pagination actions untouched because they manage their own page flow.
-    var isPassiveLoadmoreAction = (pagechanged === 'true' || order_changed === 'true' || order_changed === true);
+    var isPassiveLoadmoreAction = (pagechanged === 'true' || order_changed === 'true' || order_changed === true || paginationJustClicked === true);
+    if (pagechanged === 'true') {
+      $main_filtered_posts.removeAttr('data-pagechanged');
+    }
     if (current_page > 1 && !reset_filter_clicked && !isPassiveLoadmoreAction) {
       dafLog('state', 'filter-page-reset', 'Resetting filter request to page 1 after load more', {
         previousPage: current_page,
@@ -3183,16 +5239,38 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       current_page = parseInt(loop_current_page, 10) || 1;
       $main_filtered_posts.removeAttr("data-pagechanged");
     } else {
-      var urlPageNum = 0;
-      try {
-        var urlParams = new URLSearchParams(window.location.search);
-        var rawPage = urlParams.get('p_page') || urlParams.get('paged') || urlParams.get('page');
-        if (rawPage !== null && rawPage !== '') urlPageNum = parseInt(rawPage, 10);
-      } catch (e) {}
+      var urlPageNum = dafParseArchiveUrlPageNum(loop_custom_page);
       if (!isNaN(urlPageNum) && urlPageNum > 1) {
         current_page = urlPageNum;
         $main_filtered_posts.attr('data-current-page', String(urlPageNum));
       } else {
+        divi_append_url(loop_custom_page, '');
+      }
+
+      // Parity with load-more: a real filter change must not keep a deep URL page
+      // (e.g. product_page=2) or page-2 results empty when the result set shrinks.
+      var isPassiveStandardPaginationAction = (
+        order_changed === 'true' ||
+        order_changed === true ||
+        paginationJustClicked === true ||
+        sortchanged === 'true'
+      );
+      if (
+        !is_first_load &&
+        current_page > 1 &&
+        !reset_filter_clicked &&
+        !isPassiveStandardPaginationAction
+      ) {
+        dafLog('state', 'filter-page-reset-standard', 'Resetting filter request to page 1 after filter change (standard pagination)', {
+          previousPage: current_page,
+          sortchanged: sortchanged,
+          order_changed: order_changed,
+          paginationJustClicked: paginationJustClicked
+        });
+        current_page = 1;
+        $main_filtered_posts.attr('data-current-page', '1');
+        $main_filtered_posts.removeAttr("data-post_exclude");
+        $main_filtered_posts.removeData("dafExcludeIds");
         divi_append_url(loop_custom_page, '');
       }
     }
@@ -3207,21 +5285,21 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
 
   $main_filtered_posts.removeAttr("data-sortchanged");
 
- var $loop_module = (typeof $loop !== 'undefined' && $loop instanceof jQuery && $loop.length > 0)
-  ? $loop
-  : jQuery(".divi-filter-archive-loop.main-loop");
+  // Keep query/original-query resolution aligned with the normalized loop target (single .main-loop).
+  var $loop_module = $main_filtered_posts;
 
   // Always use the original query snapshot for filtering, not the latest filtered query.
   // The snapshot is persisted outside loop updates via a global store keyed by loop.
   var post_var = dafGetOriginalQuery($loop_module);
   if (reset_filter_clicked === true) {
     var resetLoopVar = $loop_module.attr("data-loop-var");
+    var baselineBeforeLoopVar = post_var;
     // On reset, prefer the stable loop baseline query when available.
     // This prevents a narrowed runtime query (e.g. transient post__in subset)
     // from collapsing max pages and hiding Load More.
     if (dafLooksLikeQueryJson(resetLoopVar)) {
-      post_var = resetLoopVar;
-      dafRememberOriginalQuery($loop_module, resetLoopVar);
+      post_var = dafMergeResetLoopQueryJson(resetLoopVar, baselineBeforeLoopVar, $loop_module);
+      dafRememberOriginalQuery($loop_module, post_var);
     }
   }
   
@@ -3269,34 +5347,46 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
 
   post_var = dafNormalizePostTypeQueryJson(post_var);
 
-  // When reset is clicked, strip search-related fields from the query param so the server
-  // doesn't carry over a previous text search from a stale data-filter-var.
+  // When reset is clicked, strip encoded filter constraints from the query param so the server
+  // does not carry over stale URL-synced tax/meta from data-filter-var (SUP-24819).
   if (reset_filter_clicked === true && post_var) {
+    post_var = dafStripEncodedFilterConstraintsForBaselineCount(post_var);
+  }
+
+  // Snapshot query JSON may still contain paged:1 from the last full page load; pagination is driven by
+  // `current_page` on the request. Drop paged so it cannot disagree with the URL / pagination control.
+  if (post_var && reset_filter_clicked !== true) {
     try {
-      var postVarParsed = JSON.parse(post_var);
-      if (postVarParsed && typeof postVarParsed === 'object') {
-        // Drop runtime load-more constraints so reset can restore the baseline loop.
-        delete postVarParsed['post__in'];
-        delete postVarParsed['post__not_in'];
-        delete postVarParsed['post_name__in'];
-        delete postVarParsed['offset'];
-        delete postVarParsed['s'];
-        delete postVarParsed['search_terms'];
-        delete postVarParsed['search_terms_count'];
-        delete postVarParsed['search_orderby_title'];
-        postVarParsed['paged'] = 1;
-        if (postVarParsed['orderby'] === 'post__in') {
-          delete postVarParsed['orderby'];
+      var pvPaged = JSON.parse(post_var);
+      if (pvPaged && typeof pvPaged === 'object') {
+        if (Object.prototype.hasOwnProperty.call(pvPaged, 'paged')) {
+          delete pvPaged.paged;
+          post_var = JSON.stringify(pvPaged);
         }
-        post_var = JSON.stringify(postVarParsed);
       }
-    } catch (e) {
-      // If JSON parse fails, leave post_var as-is
+    } catch (eStrip) {
+      // leave post_var as-is
     }
   }
   
-  // Check data-posttype attribute (highest priority for post type detection)
+  // data-posttype is often a hyphen-joined token for multi post-type loops (e.g. events-location).
+  // It is not a real CPT slug; the JSON query param already has post_type as an array — do not send the token.
   var data_posttype = $loop_module.attr("data-posttype");
+  try {
+    if (post_var) {
+      var postVarForPt = JSON.parse(post_var);
+      if (postVarForPt && Array.isArray(postVarForPt.post_type)) {
+        var ptSlugs = postVarForPt.post_type.filter(function (t) {
+          return t && String(t).trim();
+        });
+        if (ptSlugs.length > 1) {
+          data_posttype = '';
+        }
+      }
+    }
+  } catch (e) {
+    // Keep data_posttype from the attribute when JSON is invalid
+  }
   
   var $filtered_posts_cont = $loop_module.closest('.filtered-posts-cont');
   var is_initial_no_results = $filtered_posts_cont.attr('data-initial-no-results') === '1';
@@ -3321,6 +5411,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     }
     
     window.location.href = finalUrl;
+    is_filtering = false;
     return;
   }
 
@@ -3343,6 +5434,9 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     // get data-filter-initial-only from #divi_filter filter
     var filter_initial_only = jQuery("#divi_filter").attr("data-filter-initial-only");
     var initial_post_ids = jQuery(".daf_filter_post_ids").val();
+    if ((!initial_post_ids || String(initial_post_ids).trim() === '') && original_post_ids) {
+      initial_post_ids = original_post_ids;
+    }
 
     // get data-loop-var json
     // var loop_var = $loop_module.attr("data-loop-var");
@@ -3351,6 +5445,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     if ( $loop_module.attr("data-loop-var") ) {
         try {
             loop_var = JSON.stringify(JSON.parse($loop_module.attr("data-loop-var")));
+            loop_var = dafEnrichLoopVarJson(loop_var, $loop_module);
         } catch (e) {
             // If JSON parsing fails, use the raw value
             loop_var = $loop_module.attr("data-loop-var");
@@ -3366,11 +5461,30 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     }
 
     var product_id = '';
-    // if body has class "single-product"
+    // On single product pages, pass the parent product ID so related/constrained
+    // loops can re-apply product-page query constraints on filter AJAX.
     if (jQuery('body').hasClass('single-product')) {
-      // if .product_id exists, get the value
       if (jQuery('.product_id').length > 0) {
         product_id = jQuery('.product_id').val();
+      }
+      if (!product_id) {
+        var $body = jQuery('body');
+        var bodyClass = $body.attr('class') || '';
+        var postIdMatch = bodyClass.match(/(?:^|\s)postid-(\d+)(?:\s|$)/);
+        var productIdMatch = bodyClass.match(/(?:^|\s)product-id-(\d+)(?:\s|$)/);
+        if (postIdMatch && postIdMatch[1]) {
+          product_id = postIdMatch[1];
+        } else if (productIdMatch && productIdMatch[1]) {
+          product_id = productIdMatch[1];
+        } else {
+          var $productEl = jQuery('.product[id^="product-"]').first();
+          if ($productEl.length) {
+            var elIdMatch = ($productEl.attr('id') || '').match(/^product-(\d+)$/);
+            if (elIdMatch && elIdMatch[1]) {
+              product_id = elIdMatch[1];
+            }
+          }
+        }
       }
     }
 
@@ -3379,6 +5493,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
 
   if (typeof filter_ajax_object === 'undefined' || !filter_ajax_object.security) {
     console.warn('filter_ajax_object is not defined. Filter functionality requires the filter script to be properly loaded.');
+    is_filtering = false;
     return;
   }
 
@@ -3396,12 +5511,22 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     $main_filtered_posts.removeAttr("data-sort-preserve-count");
   }
 
-  var hasActiveFieldFilters = filter_item_val_arr.length > 0 || data_fields.length > 0;
+  var hasActiveFieldFilters = false;
+  for (var dafFi = 0; dafFi < filter_item_val_arr.length; dafFi++) {
+    if (!dafFilterValueLooksInactive(filter_item_val_arr[dafFi])) {
+      hasActiveFieldFilters = true;
+      break;
+    }
+  }
+  hasActiveFieldFilters = hasActiveFieldFilters || data_fields.length > 0;
   var hasActiveSearch = (typeof search !== 'undefined' && search !== '');
   var hasAnyActiveFilters = hasActiveFieldFilters || hasActiveSearch;
-  var isPassiveStateChange = (pagechanged === 'true' || page_clicked === true || order_changed === 'true' || sortchanged === 'true');
+  var isPassiveStateChange = (pagechanged === 'true' || paginationJustClicked === true || order_changed === 'true' || sortchanged === 'true');
   var isClearAllSelection = (!reset_filter_clicked && !is_first_load && !hasAnyActiveFilters && !isPassiveStateChange);
   var isResetLikeRequest = (reset_filter_clicked === true);
+
+  // Stable per-loop scope for server-side CSS/HTML rewrites (multi-loop pages; parity with load-more).
+  var dafLoopClassScopeId = dafEnsureLoopScopeId($loop_module);
 
   var data = {
     'security': filter_ajax_object.security,
@@ -3418,6 +5543,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     'sortorder': sortorder,
     'sortasc': sortasc,
     'sorttype': sorttype,
+    'sortchanged': sortchanged,
     'gridstyle': gridstyle,
     'columnscount': columnscount,
     'postnumber': postnumberToSend,
@@ -3445,15 +5571,20 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     'map_center_post': map_center_post,
     'marker_layout': marker_layout,
     'current_page': current_page,
+    'loop_custom_page': ( typeof loop_custom_page !== 'undefined' && loop_custom_page ) ? loop_custom_page : '',
     'loop_base_url': loop_base_url,
     'query': post_var,
+    'daf_filter_scope_id': dafLoopClassScopeId,
+    'daf_loadmore_scope_id': dafLoopClassScopeId,
     'is_reset': isResetLikeRequest ? '1' : '0',
+    'is_clear_all_selection': isClearAllSelection ? '1' : '0',
     'loadmore_icon': loadmore_icon,
     'link_wholegrid': link_wholegrid,
     'link_wholegrid_external': link_wholegrid_external,
     'link_wholegrid_external_acf': link_wholegrid_external_acf,
     'hide_non_purchasable': hide_non_purchasable,
     'show_hidden_prod': show_hidden_prod,
+    'stock_visibility_mode': stock_visibility_mode,
     'ul_classes': ul_classes,
     'filter_has_current_tax_term': filter_has_current_tax_term,
     'disable_sticky_posts': disable_sticky_posts,
@@ -3502,16 +5633,23 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
   if (sortorder === 'acf_date_picker') {
     data.acf_order_field = $main_filtered_posts.attr("data-acf-order-field");
     data.acf_order_method = $main_filtered_posts.attr("data-acf-order-method");
+    data.acf_order_end_field = $main_filtered_posts.attr("data-acf-order-end-field");
   }
   if (sortorder === 'acf_field') {
     data.acf_sort_field = $main_filtered_posts.attr("data-acf-sort-field");
   }
   if (jQuery('.divi-acf-map').length > 0) {
-    data.acf_map_field = jQuery('.divi-acf-map').attr('name');
-    data.acf_map_lat = jQuery('.map_address_lat').val();
-    data.acf_map_lng = jQuery('.map_address_lng').val();
-    data.acf_map_radius = jQuery('.divi-acf-map-radius').val();
-    data.acf_map_radius_type = jQuery('.divi-acf-map-radius').data('radius-type');
+    var $mapAddressInput = jQuery('.divi-acf-map').first();
+    var mapCoords = dafMapAddressFieldGetCoords($mapAddressInput);
+    data.acf_map_field = $mapAddressInput.attr('name');
+    data.acf_map_lat = mapCoords.lat;
+    data.acf_map_lng = mapCoords.lng;
+    var $mapRadiusControl = $mapAddressInput.closest('.search_filter_cont').find('.divi-acf-map-radius').first();
+    if (!$mapRadiusControl.length) {
+      $mapRadiusControl = jQuery('.divi-acf-map-radius').first();
+    }
+    data.acf_map_radius = $mapRadiusControl.val();
+    data.acf_map_radius_type = $mapRadiusControl.data('radius-type');
   }
 
   var hasResetDefaults =
@@ -3524,7 +5662,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       onload_terms !== ""
     );
 
-  if ( ( page_clicked && is_first_load ) || ( reset_filter_clicked === true && hasResetDefaults ) ) {
+  if ( ( paginationJustClicked && is_first_load ) || ( reset_filter_clicked === true && hasResetDefaults ) ) {
     if (onload_cats !== "") {
       data.onload_cats = onload_cats;
     }
@@ -3560,10 +5698,20 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     }
   }
 
+  if (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.wholesale_role) {
+    data.wholesale_role = d5_filter_ajax_object.wholesale_role;
+  }
+
   const restFilterUrl = d5_filter_ajax_object.restUrl + 'filter';
   
-  // Add debug parameter if debug mode is enabled
-  const isDebugEnabled = !!(window.DE_DAF_DEBUG || 
+  // Add debug parameter if debug mode is enabled.
+  // Include module-level dafDebug so reset/cleanup that strips ?daf_debug=1 from the URL
+  // does not drop server debug on the next filter request (get_count already uses dafDebug).
+  if (window.location.search && window.location.search.indexOf('daf_debug=1') !== -1) {
+    dafDebug = true;
+  }
+  const isDebugEnabled = !!(dafDebug ||
+    window.DE_DAF_DEBUG ||
     (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
     (window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
   if (isDebugEnabled) {
@@ -3576,9 +5724,11 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       query_param_length: post_var ? post_var.length : 0,
       loop_var: loop_var || 'NOT SET',
       initial_post_ids: initial_post_ids || 'NOT SET',
+      original_post_ids_snapshot: original_post_ids || 'NOT SET',
       sortorder: sortorder || 'NOT SET',
       sortasc: sortasc || 'NOT SET',
-      orderby_value: orderby_value || 'NOT SET'
+      orderby_value: orderby_value || 'NOT SET',
+      pagination_compare_hint: 'First-paint snapshot [1) First paint] is not filtered page 1. To verify pagination, compare two responses: filtered current_page 1 vs 2 (same filters). ids_also_on_previous_filter_response must be empty after 1→2.'
     };
     
     // Try to extract post_type from query
@@ -3607,7 +5757,12 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
     filter_item_name: filter_item_name_arr,
     filter_item_val: filter_item_val_arr,
     original_post_ids: original_post_ids || '',
-    query_summary: dafSummarizeQueryForDebug(post_var)
+    query_summary: dafSummarizeQueryForDebug(post_var),
+    loop_data_current_page: $main_filtered_posts.attr('data-current-page'),
+    loop_data_postnumber: $main_filtered_posts.attr('data-postnumber'),
+    loop_data_loadmore: $main_filtered_posts.attr('data-loadmore'),
+    request_current_page: typeof data.current_page !== 'undefined' ? data.current_page : 'NOT SET',
+    pagination_compare_hint: 'First paint [1) First paint] is not filtered page 1. For pagination, compare filtered page 1 vs 2; watch ids_also_on_previous_filter_response in Response applied.'
   });
   var filterRequestStartTime = performance.now();
   dafLog('perf', 'filter', 'Starting filter request', 'CID: ' + filter_cid);
@@ -3755,9 +5910,14 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       }
       
       var domUpdateStartTime = performance.now();
+      var $filteredPostsContBeforeUpdate = $main_filtered_posts.closest('.filtered-posts-cont');
+      var hadNoResultsBeforeUpdate = $filteredPostsContBeforeUpdate.hasClass('no-results') ||
+        $main_filtered_posts.find('.no-results-layout').length > 0 ||
+        $filteredPostsContBeforeUpdate.attr('data-initial-no-results') === '1';
+      var facetsNeedCountRecovery = dafFilterFacetsNeedCountRecovery();
       
       if (data) {
-        if (!(page_clicked && is_first_load)) {
+        if (!(paginationJustClicked && is_first_load)) {
           is_first_load = false;
         }
 
@@ -3769,6 +5929,11 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
             irs_data.update({ from_fixed: false, to_fixed: false });
           }
         });
+
+        if (data.posts && typeof window.dafEnsureFilterLoopContainer === 'function') {
+          window.dafEnsureFilterLoopContainer($main_filtered_posts);
+        }
+
         if (
           ($main_filtered_posts.find(' > .loop-grid').length > 0 || $main_filtered_posts.find(' > .no-results-layout').length > 0) ||
           ($main_filtered_posts.find(' > .divi-filter-loop-container > .loop-grid').length > 0 || $main_filtered_posts.find(' > .divi-filter-loop-container > .no-results-layout').length > 0)
@@ -3789,12 +5954,24 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           }
           $main_filtered_posts.find('.loop-grid').remove();
           $main_filtered_posts.find('.no-results-layout').remove();
-          result_parent.append(data.posts);
+          var $filteredPostsMarkup = window.dafJqueryFromPostsHtml
+            ? window.dafJqueryFromPostsHtml(data.posts, false)
+            : data.posts;
+          result_parent.append($filteredPostsMarkup);
         } else if ($main_filtered_posts.find('ul').length > 0) {
           var result_parent;
           result_parent = $main_filtered_posts.find('ul').parent();
           $main_filtered_posts.find('ul').remove();
-          result_parent.prepend(data.posts);
+          var $filteredPostsListMarkup = window.dafJqueryFromPostsHtml
+            ? window.dafJqueryFromPostsHtml(data.posts, false)
+            : data.posts;
+          result_parent.prepend($filteredPostsListMarkup);
+        } else if (data.posts && typeof window.dafEnsureFilterLoopContainer === 'function') {
+          var $emptyLoopContainer = window.dafEnsureFilterLoopContainer($main_filtered_posts);
+          var $emptyLoopMarkup = window.dafJqueryFromPostsHtml
+            ? window.dafJqueryFromPostsHtml(data.posts, false)
+            : data.posts;
+          $emptyLoopContainer.append($emptyLoopMarkup);
         }
         $main_filtered_posts.find('.df-inner-styles').remove();
         $main_filtered_posts.find('.df-loadmore-inner-styles').remove();
@@ -3875,28 +6052,15 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           $main_filtered_posts.closest('.filtered-posts-cont').nextAll().remove();
           $main_filtered_posts.closest('.filtered-posts-cont').after(data.after_shop_loop);
         }
-        if (window.dafRunInlineJs && typeof window.dafRunInlineJs === 'function') {
-          if (data.inline_js && typeof data.inline_js === 'string') {
-            dafLog('state', 'inline-js', 'About to execute inline_js from response', {
-              cid: filter_cid,
-              length: data.inline_js.length,
-              has_markerclusterer: data.inline_js.indexOf('MarkerClusterer') !== -1,
-              has_setinterval: data.inline_js.indexOf('setInterval') !== -1,
-              has_google_marker: data.inline_js.indexOf('new google.maps.Marker') !== -1,
-              preview: data.inline_js.substring(0, 220)
-            });
-          }
-          console.log('dafRunInlineJs', data.inline_js);
-          window.dafRunInlineJs(data.inline_js);
-        } else if (data.inline_js && typeof data.inline_js === 'string') {
-          console.log('dafRunInlineJs fallback', data.inline_js);
-          try {
-            jQuery.globalEval(data.inline_js);
-          } catch (err) {
-            if (window.console && typeof window.console.warn === 'function') {
-              console.warn('DAF inline_js fallback execution failed', err);
-            }
-          }
+        if (data.inline_js && typeof data.inline_js === 'string') {
+          dafLog('state', 'inline-js', 'Queued inline_js from response', {
+            cid: filter_cid,
+            length: data.inline_js.length,
+            has_markerclusterer: data.inline_js.indexOf('MarkerClusterer') !== -1,
+            has_setinterval: data.inline_js.indexOf('setInterval') !== -1,
+            has_google_marker: data.inline_js.indexOf('new google.maps.Marker') !== -1,
+            preview: data.inline_js.substring(0, 220)
+          });
         }
 
         if (data.loadmore_param.current_page === 1) {
@@ -3904,29 +6068,41 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
         }
 
         var nextFilterVar = data.loadmore_param.post_var;
-        if (isResetRequest) {
-          var resetOriginalQuery = dafGetOriginalQuery($main_filtered_posts);
-          if (resetOriginalQuery) {
-            try {
-              var serverParsed = JSON.parse(data.loadmore_param.post_var);
-              var originalParsed = JSON.parse(resetOriginalQuery);
-              if (serverParsed && serverParsed.taxonomy && serverParsed.term) {
-                originalParsed.taxonomy = serverParsed.taxonomy;
-                originalParsed.term = serverParsed.term;
-                nextFilterVar = JSON.stringify(originalParsed);
-                dafRememberOriginalQuery($main_filtered_posts, nextFilterVar);
-              } else {
-                nextFilterVar = resetOriginalQuery;
-              }
-            } catch (e) {
-              nextFilterVar = resetOriginalQuery;
-            }
+        if (isResetRequest && nextFilterVar) {
+          var resetLoopVarForStore = $main_filtered_posts.attr('data-loop-var');
+          if (dafLooksLikeQueryJson(resetLoopVarForStore)) {
+            nextFilterVar = dafMergeResetLoopQueryJson(resetLoopVarForStore, nextFilterVar, $main_filtered_posts);
           }
+          dafRememberOriginalQuery($main_filtered_posts, nextFilterVar);
         }
         $main_filtered_posts.attr('data-filter-var', nextFilterVar);
         var responseQuerySummary = dafSummarizeQueryForDebug(
           data && data.loadmore_param ? data.loadmore_param.post_var : ''
         );
+        var _dafVisAfter = dafGetVisiblePostIds($main_filtered_posts);
+        var _dafDbg = window.__dafPaginationDebug = window.__dafPaginationDebug || {};
+        var _dafPrev = _dafDbg.prev_filter_response_visible_ids || [];
+        var _dafHadPriorFilterResponse = _dafPrev.length > 0;
+        var _dafOverlapPrev = _dafHadPriorFilterResponse
+          ? _dafVisAfter.filter(function (id) {
+            return _dafPrev.indexOf(id) !== -1;
+          })
+          : [];
+        var _dafBaseCsv = _dafDbg.baseline_initial_post_ids_csv || '';
+        var _dafBaseIds = _dafBaseCsv
+          ? _dafBaseCsv.split(',').map(function (s) {
+            return parseInt(s, 10);
+          }).filter(function (n) {
+            return n > 0;
+          })
+          : [];
+        var _dafOverlapBaseline = _dafVisAfter.filter(function (id) {
+          return _dafBaseIds.indexOf(id) !== -1;
+        });
+        var _dafRespPage = data && data.loadmore_param && data.loadmore_param.current_page !== undefined
+          ? parseInt(data.loadmore_param.current_page, 10)
+          : NaN;
+        _dafDbg.prev_filter_response_visible_ids = _dafVisAfter.slice();
         dafLog(
           'state',
           'reset-debug',
@@ -3934,8 +6110,18 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           {
             cid: filter_cid,
             is_reset: isResetRequest,
-            visible_ids: dafGetVisiblePostIds($main_filtered_posts),
-            response_query_summary: responseQuerySummary
+            visible_ids: _dafVisAfter,
+            response_query_summary: responseQuerySummary,
+            pagination_overlap: {
+              had_prior_filter_response: _dafHadPriorFilterResponse,
+              ids_also_on_previous_filter_response: _dafHadPriorFilterResponse ? _dafOverlapPrev : null,
+              ids_also_in_first_paint_baseline: !isNaN(_dafRespPage) && _dafRespPage > 1 ? null : _dafOverlapBaseline,
+              pagination_note:
+                !isNaN(_dafRespPage) && _dafRespPage > 1
+                  ? 'Baseline overlap hidden on page 2+ (not a valid duplicate check). ids_also_on_previous_filter_response is null until a prior filter AJAX ran this session; then page 1 → page 2 must leave it empty.'
+                  : 'ids_also_on_previous_filter_response is null on the first filter this session. After that, moving filtered page 1 → page 2 should keep it empty (no repeated posts).'
+            },
+            loadmore_param_page: data && data.loadmore_param ? data.loadmore_param.current_page : 'NOT SET'
           }
         );
 
@@ -3962,7 +6148,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
           });
         } else if ( $main_filtered_posts.find('.et_pb_map_container').length > 0 ) {
           $main_filtered_posts.find('.et_pb_map_container').each(function(){
-            if (typeof et_pb_map_init === "function") {
+            if (typeof et_pb_map_init === "function" && dafIsGoogleMapsReady()) {
               et_pb_map_init(jQuery(this));
             }
           });
@@ -3990,61 +6176,30 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
             if (
               map_obj &&
               typeof google !== 'undefined' &&
-              google.maps &&
-              typeof google.maps.Map === 'function' &&
-              typeof map_obj.getDiv === 'function'
+              google.maps
             ) {
-              try {
-                var mapDiv = map_obj.getDiv();
-                var oldCenter = (typeof map_obj.getCenter === 'function') ? map_obj.getCenter() : null;
-                var oldZoom = (typeof map_obj.getZoom === 'function') ? map_obj.getZoom() : undefined;
-                var oldType = (typeof map_obj.getMapTypeId === 'function') ? map_obj.getMapTypeId() : undefined;
-                var rebuiltOptions = {
-                  center: oldCenter || { lat: 0, lng: 0 },
-                  zoom: typeof oldZoom === 'number' ? oldZoom : 8,
-                  mapTypeId: oldType || 'roadmap'
-                };
-                var mapSettingKeys = [
-                  'styles',
-                  'streetViewControl',
-                  'mapTypeControl',
-                  'fullscreenControl',
-                  'rotateControl',
-                  'scaleControl',
-                  'zoomControl',
-                  'gestureHandling'
-                ];
-                mapSettingKeys.forEach(function(settingKey) {
-                  var settingValue = map_obj.get(settingKey);
-                  if (typeof settingValue !== 'undefined') {
-                    rebuiltOptions[settingKey] = settingValue;
-                  }
-                });
-
-                var rebuiltMap = new google.maps.Map(mapDiv, rebuiltOptions);
-                jQuery(this).data('map', rebuiltMap);
-                map_obj = rebuiltMap;
-                dafLog('state', 'map-update', 'Rebuilt map instance before marker render', {
-                  selector: map_selector,
-                  zoom: rebuiltOptions.zoom,
-                  mapTypeId: rebuiltOptions.mapTypeId
-                });
-              } catch (rebuildErr) {
-                dafLog('warn', 'map-update', 'Map rebuild failed, continuing with existing map instance', {
-                  selector: map_selector,
-                  error: rebuildErr && rebuildErr.message ? rebuildErr.message : rebuildErr
-                });
+              dafRemoveOrphanClusterIconOverlays(map_obj);
+              dafDestroyMarkerClusterer(map_obj.markerClusterer);
+              if (
+                typeof window.markerClusterer !== 'undefined' &&
+                window.markerClusterer &&
+                (!window.markerClusterer.getMap || window.markerClusterer.getMap() === map_obj)
+              ) {
+                dafDestroyMarkerClusterer(window.markerClusterer);
+                window.markerClusterer = undefined;
               }
+              map_obj.markerClusterer = null;
             }
             var mapCacheKey = map_selector + '::' + jQuery(this).index();
             window.dafInitialMapData = window.dafInitialMapData || {};
             var hasCachedMapData = Array.isArray(window.dafInitialMapData[mapCacheKey]) && window.dafInitialMapData[mapCacheKey].length > 0;
 
             // Capture initial full marker set once, before we overwrite global marker arrays.
-            if (!hasCachedMapData && map_all_posts === 'on' && typeof locations !== 'undefined' && Array.isArray(locations) && locations.length > 0) {
-              var initialLabels = (typeof labels !== 'undefined' && Array.isArray(labels)) ? labels : [];
-              var initialInfoWindows = (typeof i_windows !== 'undefined' && Array.isArray(i_windows)) ? i_windows : [];
-              window.dafInitialMapData[mapCacheKey] = locations.map(function(location, idx) {
+            // Read legacy PHP/inlined globals from window (strict modules do not create implicit globals).
+            if (!hasCachedMapData && map_all_posts === 'on' && typeof window.locations !== 'undefined' && Array.isArray(window.locations) && window.locations.length > 0) {
+              var initialLabels = (typeof window.labels !== 'undefined' && Array.isArray(window.labels)) ? window.labels : [];
+              var initialInfoWindows = (typeof window.i_windows !== 'undefined' && Array.isArray(window.i_windows)) ? window.i_windows : [];
+              window.dafInitialMapData[mapCacheKey] = window.locations.map(function(location, idx) {
                 return {
                   lat: parseFloat(location.lat),
                   lng: parseFloat(location.lng),
@@ -4067,22 +6222,19 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
             }
             var custom_marker_icon;
             if ( typeof $main_filtered_posts.attr('data-map_icon') !== 'undefined')  {
-              custom_marker_icon = {
-                url: $main_filtered_posts.attr('data-map_icon'),
-                //scaledSize: new google.maps.Size(32, 32), // scaled size
-                //origin: new google.maps.Point(0,0), // origin
-                //anchor: new google.maps.Point(0, 0) // anchor
-              }
+              custom_marker_icon = (typeof window.dafBuildCustomMarkerIcon === 'function')
+                ? window.dafBuildCustomMarkerIcon($main_filtered_posts.attr('data-map_icon'))
+                : { url: $main_filtered_posts.attr('data-map_icon') };
             }
             var markerPool = [];
-            if (typeof markers !== "undefined" && Array.isArray(markers)) {
-              markerPool = markerPool.concat(markers);
+            if (typeof window.markers !== "undefined" && Array.isArray(window.markers)) {
+              markerPool = markerPool.concat(window.markers);
             }
             if (map_obj && Array.isArray(map_obj.markers)) {
               markerPool = markerPool.concat(map_obj.markers);
             }
-            if (typeof markerClusterer !== "undefined" && markerClusterer && typeof markerClusterer.getMarkers === 'function') {
-              markerPool = markerPool.concat(markerClusterer.getMarkers() || []);
+            if (typeof window.markerClusterer !== "undefined" && window.markerClusterer && typeof window.markerClusterer.getMarkers === 'function') {
+              markerPool = markerPool.concat(window.markerClusterer.getMarkers() || []);
             }
             if (map_obj && map_obj.markerClusterer && typeof map_obj.markerClusterer.getMarkers === 'function') {
               markerPool = markerPool.concat(map_obj.markerClusterer.getMarkers() || []);
@@ -4103,33 +6255,30 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
               }
             });
 
-            if (typeof markerClusterer !== "undefined" && markerClusterer) {
-              if (typeof markerClusterer.clearMarkers === 'function') {
-                markerClusterer.clearMarkers();
-              } else if (typeof markerClusterer.removeMarkers === 'function') {
-                markerClusterer.removeMarkers(existingMarkers);
-                if (typeof markerClusterer.repaint === 'function') {
-                  markerClusterer.repaint();
-                }
-              }
+            dafDestroyMarkerClusterer(window.markerClusterer);
+            if (
+              map_obj &&
+              map_obj.markerClusterer &&
+              map_obj.markerClusterer !== window.markerClusterer
+            ) {
+              dafDestroyMarkerClusterer(map_obj.markerClusterer);
             }
-            if (map_obj && map_obj.markerClusterer) {
-              if (typeof map_obj.markerClusterer.clearMarkers === 'function') {
-                map_obj.markerClusterer.clearMarkers();
-              } else if (typeof map_obj.markerClusterer.removeMarkers === 'function') {
-                map_obj.markerClusterer.removeMarkers(existingMarkers);
-                if (typeof map_obj.markerClusterer.repaint === 'function') {
-                  map_obj.markerClusterer.repaint();
-                }
-              }
+            map_obj.markerClusterer = null;
+            if (
+              typeof window.markerClusterer !== 'undefined' &&
+              window.markerClusterer &&
+              (!window.markerClusterer.getMap || !map_obj || window.markerClusterer.getMap() === map_obj)
+            ) {
+              window.markerClusterer = undefined;
             }
-            markers = [];
+            var markers = [];
+            var locations = [];
+            var labels = [];
+            var i_windows = [];
+            var markerClusterer;
             if (map_obj) {
               map_obj.markers = [];
             }
-            locations = [];
-            labels = [];
-            i_windows = [];
             if (map_cluster !== 'on') {
               jQuery.each(mapDataToRender, function (ind, map) {
                 locations.push({ lat: parseFloat(map.lat), lng: parseFloat(map.lng) });
@@ -4239,10 +6388,29 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
                   imagePath: resolvedClusterImagePath
                 });
 
-                markerClusterer = new MarkerClusterer(map_obj, markers, { imagePath: resolvedClusterImagePath });
+                dafPrepareMapForCluster(map_obj, _this);
+                markers.forEach(function(marker) {
+                  if (marker && typeof marker.setMap === 'function') {
+                    marker.setMap(null);
+                  }
+                });
+                markerClusterer = new MarkerClusterer(
+                  map_obj,
+                  markers,
+                  dafClusterMarkerOptions(resolvedClusterImagePath)
+                );
                 map_obj.markers = markers;
                 map_obj.markerClusterer = markerClusterer;
+                dafBindClusterZoomGuard(map_obj, markerClusterer);
               }
+            }
+            // Keep window.* in sync for legacy map inline scripts (PHP) that read these globals.
+            window.markers = markers;
+            window.locations = locations;
+            window.labels = labels;
+            window.i_windows = i_windows;
+            if (map_cluster === 'on' && typeof markerClusterer !== 'undefined') {
+              window.markerClusterer = markerClusterer;
             }
             dafLog('state', 'map-update', 'Marker render complete', {
               selector: map_selector,
@@ -4252,7 +6420,8 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
             });
 
             if (
-              !!(window.DE_DAF_DEBUG ||
+              !!(dafDebug ||
+                window.DE_DAF_DEBUG ||
                 (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') ||
                 (window.location.search && window.location.search.indexOf('daf_debug=1') !== -1))
             ) {
@@ -4311,7 +6480,15 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       }
 
       var is_searching = false;
-      show_filter_counts($loop, { isInitialLoad: false });
+      var hasNoResultsAfterUpdate = data
+        ? ($main_filtered_posts.find('.no-results-layout').length > 0)
+        : true;
+      var forceCountRefresh = facetsNeedCountRecovery || (hadNoResultsBeforeUpdate && !hasNoResultsAfterUpdate);
+      show_filter_counts($loop, {
+        isInitialLoad: false,
+        forceBaselineCounts: isClearAllSelection || isResetLikeRequest,
+        forceCountRefresh: forceCountRefresh
+      });
       
 
 
@@ -4408,7 +6585,7 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
         }, 500);
       };
 
-      if (page_clicked === true) {
+      if (paginationJustClicked === true) {
         if (pagi_scrollto === 'on') {
           $scrolltosection = $loop,
               scrollto_fine_tune = pagi_scrollto_fine ? pagi_scrollto_fine.replace('px', '') : 0;
@@ -4509,43 +6686,19 @@ function divi_filter_posts(filter_item_name_arr, filter_item_id_arr, filter_item
       }
 
 
-      if ($main_filtered_posts.find(".grid-col").find(".gallery_vars").length > 0) {
-        var gallery_vars = $main_filtered_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_vars");
-        var gallery_type = $main_filtered_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_type");
-        gallery_vars = gallery_vars.replace(/,\s*$/, "");
-        gallery_vars = gallery_vars.replace(/,/g, ", ");
-        gallery_vars = gallery_vars.replace(/'/g, '"');
-        gallery_vars = '{' + gallery_vars + '}';
-
-        gallery_vars = JSON.parse(gallery_vars);
-
-        jQuery('.et_pb_de_mach_acf_slider_containter').each(function (i, obj) {
-          if (jQuery(this).hasClass('slick-initialized')) {
-            jQuery(this).slick('unslick');
-          }
-          jQuery(this).slick(gallery_vars);
-        });
-
-
-        if (gallery_type === 'gallery') {
-          var gallery_nav_vars = $main_filtered_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_nav");
-          gallery_nav_vars = gallery_nav_vars.replace(/,\s*$/, "");
-          gallery_nav_vars = gallery_nav_vars.replace(/,/g, ", ");
-          gallery_nav_vars = gallery_nav_vars.replace(/'/g, '"');
-          gallery_nav_vars = '{' + gallery_nav_vars + '}';
-
-          gallery_nav_vars = JSON.parse(gallery_nav_vars);
-          gallery_nav_vars.asNavFor = '.et_pb_de_mach_acf_slider_containter';
-          gallery_nav_vars.focusOnSelect = true;
-
-          jQuery('.et_pb_de_mach_acf_slider_containter_nav').each(function (i, obj) {
-            if (jQuery(this).hasClass('slick-initialized')) {
-              jQuery(this).slick('unslick');
-            }
-            jQuery(this).slick(gallery_nav_vars);
-          });
-
+      var dafFinalizeFilterScripts = function() {
+        if (window.dafRunFilterInlineJs) {
+          window.dafRunFilterInlineJs(data);
         }
+        if (window.dafInitMachGallerySliders) {
+          window.dafInitMachGallerySliders($main_filtered_posts);
+        }
+      };
+
+      if (window.dafNeedsSlickForFilterResponse && window.dafNeedsSlickForFilterResponse(data, $main_filtered_posts)) {
+        window.dafEnsureSlick(dafFinalizeFilterScripts);
+      } else {
+        dafFinalizeFilterScripts();
       }
 
       jQuery('#divi_filter').css('pointer-events', 'all');
@@ -4645,13 +6798,15 @@ function show_hide_reset() {
   jQuery('.divi-filter-container').each(function(){
     var is_filter_selected = false;
     jQuery(this).find('.search_filter_cont').each(function () {
-      var dataType = jQuery(this).find('.et_pb_contact_field').attr('data-filtertype');
+      var $field = jQuery(this).find('.et_pb_contact_field');
+      var dataType = ($field.attr('data-filtertype') || $field.attr('data-type') || '').toString();
       switch (dataType) {
         case 'select':
           if (jQuery(this).find('.et_pb_contact_field select').eq(0).val() !== '')
             is_filter_selected = true;
           break;
         case 'checkbox':
+        case 'divi-checkboxmulti':
           jQuery(this).find('.et_pb_contact_field_options_list').find('input').each(function () {
             if (jQuery(this).val() !== '' && jQuery(this).is(':checked')) {
               is_filter_selected = true;
@@ -4659,6 +6814,7 @@ function show_hide_reset() {
           });
           break;
         case 'radio':
+        case 'divi-checkboxsingle':
           jQuery(this).find('.et_pb_contact_field_options_list').find('input').each(function () {
             if (jQuery(this).val() !== '' && jQuery(this).is(':checked')) {
               is_filter_selected = true;
@@ -4680,6 +6836,28 @@ function show_hide_reset() {
             }
           });
           break;
+        case 'datepicker':
+        case 'date_picker':
+          jQuery(this).find('.divi-acf').each(function () {
+            var $dateInput = jQuery(this);
+            var startDate = ($dateInput.attr('data-start_date') || '').toString().trim();
+            var endDate = ($dateInput.attr('data-end_date') || '').toString().trim();
+            var dateFieldType = ($dateInput.attr('data-field_type') || '').toString();
+            var inputVal = ($dateInput.val() || '').toString().trim();
+
+            if (inputVal === '' || startDate === '' || endDate === '') {
+              return;
+            }
+
+            if (dateFieldType === 'range') {
+              if (startDate !== endDate) {
+                is_filter_selected = true;
+              }
+            } else {
+              is_filter_selected = true;
+            }
+          });
+          break;
       }
     });
 
@@ -4687,13 +6865,16 @@ function show_hide_reset() {
     // Check outer module first (where hide_reset_btn class is), then fallback to inner module
     var $outerModule = jQuery(this).closest('.et_pb_de_mach_filter_posts, .de_ajax_filter_filter_posts');
     var $innerModule = jQuery(this).closest('.divi_filter_module');
-    var $filterContainer = $outerModule.length > 0 ? $outerModule : $innerModule;
     
     // Check classes on both containers - prioritize outer module
     var hasHideResetBtn = $outerModule.hasClass('hide_reset_btn') || $innerModule.hasClass('hide_reset_btn');
     var hasShowResetAlways = $outerModule.hasClass('show_reset_always') || $innerModule.hasClass('show_reset_always');
     var hasShowResetAfterFilter = $outerModule.hasClass('show_reset_after_filter') || $innerModule.hasClass('show_reset_after_filter');
-    var $resetButtons = jQuery(this).parent().parent().find('.reset-filters');
+    var $filterModuleRoot = $outerModule.length > 0 ? $outerModule : $innerModule;
+    if (!$filterModuleRoot.length) {
+      $filterModuleRoot = jQuery(this).closest('.divi_filter_module, .et_pb_de_mach_filter_posts, .de_ajax_filter_filter_posts');
+    }
+    var $resetButtons = $filterModuleRoot.find('.reset-filters');
     
     // If hide_reset_btn is present WITH show_reset_after_filter, show button only when filter is selected
     // This handles the case: "Hide Reset Button" = ON + "Show Reset Button Only After Filter Change" = ON
@@ -4746,7 +6927,25 @@ function show_hide_reset() {
   });
 }
 
+// Loop Builder applies filters via divi-loop-filter.js and fires divi_filter_completed;
+// legacy archive loops call show_hide_reset inside divi_find_filters_to_filter.
+// These hooks keep reset visibility in sync when only divi-filter.min.js is updated.
+jQuery(document).on('divi_filter_completed', function () {
+  show_hide_reset();
+});
+jQuery(document).on('change input', '#divi_filter .divi-acf, .divi_filter_module .divi-acf', function () {
+  show_hide_reset();
+});
+
 var get_sub_cat_ajax;
+
+/**
+ * Archive loop tax_query IN clauses restrict the loop query, not the filter UI.
+ * Select filters keep PHP/URL-selected values; init_filters_from_url handles ?filter= params.
+ */
+function daf_skip_tax_query_sync_for_select(element) {
+  return jQuery(element).is('select');
+}
 
 function init_filter_params() {
   // look for filter_var and check enable this option in the filter
@@ -4811,10 +7010,12 @@ function init_filter_params() {
                 jQuery.each(sub_val.terms, function (term_index, term_val) {
                   if (jQuery('[data-name="' + sub_val.taxonomy + '"]').length > 0) {
                     jQuery('[data-name="' + sub_val.taxonomy + '"]').each(function () {
-                      if (jQuery(this).is('select')) {
-                        if (jQuery(this).find('option[value="' + term_val + '"]').length > 0) {
-                          jQuery(this).find('option').removeProp('selected');
-                          jQuery(this).find('option[value="' + term_val + '"]').prop('selected', true);
+                      if (daf_skip_tax_query_sync_for_select(this)) {
+                        return true;
+                      }
+                      if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
+                        if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
+                          //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
                           if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
                             if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
                               var filter_param_type = "title";
@@ -4825,28 +7026,9 @@ function init_filter_params() {
                                 name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
                                 iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
                                 irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                            var value = jQuery(this).find('option:selected').text();
+                            var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
                             divi_filter_params(type, sub_val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                          }
-                        }
-                      } else {
-                        if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
-                          if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
-                            //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
-                            if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
-                              if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
-                                var filter_param_type = "title";
-                              } else {
-                                var filter_param_type = "no-title";
-                              }
-                              var type = jQuery(this).attr("data-field_type"),
-                                  name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
-                                  iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
-                                  irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                              var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
-                              divi_filter_params(type, sub_val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                              return false;
-                            }
+                            return false;
                           }
                         }
                       }
@@ -4886,10 +7068,12 @@ function init_filter_params() {
               } else {
                 var term_val = sub_val.terms;
                 jQuery('[data-name="' + sub_val.taxonomy + '"]').each(function () {
-                  if (jQuery(this).is('select')) {
-                    if (jQuery(this).find('option[value="' + term_val + '"]').length > 0) {
-                      jQuery(this).find('option').removeProp('selected');
-                      jQuery(this).find('option[value="' + term_val + '"]').prop('selected', true);
+                  if (daf_skip_tax_query_sync_for_select(this)) {
+                    return true;
+                  }
+                  if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
+                    if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
+                      //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
                       if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
                         if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
                           var filter_param_type = "title";
@@ -4900,28 +7084,9 @@ function init_filter_params() {
                             name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
                             iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
                             irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                        var value = jQuery(this).find('option:selected').text();
+                        var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
                         divi_filter_params(type, sub_val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                      }
-                    }
-                  } else {
-                    if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
-                      if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
-                        //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
-                        if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
-                          if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
-                            var filter_param_type = "title";
-                          } else {
-                            var filter_param_type = "no-title";
-                          }
-                          var type = jQuery(this).attr("data-field_type"),
-                              name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
-                              iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
-                              irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                          var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
-                          divi_filter_params(type, sub_val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                          return false;
-                        }
+                        return false;
                       }
                     }
                   }
@@ -4940,10 +7105,12 @@ function init_filter_params() {
             jQuery.each(val.terms, function (term_index, term_val) {
               if (jQuery('[data-name="' + val.taxonomy + '"]').length > 0) {
                 jQuery('[data-name="' + val.taxonomy + '"]').each(function () {
-                  if (jQuery(this).is('select')) {
-                    if (jQuery(this).find('option[value="' + term_val + '"]').length > 0) {
-                      jQuery(this).find('option').removeProp('selected');
-                      jQuery(this).find('option[value="' + term_val + '"]').prop('selected', true);
+                  if (daf_skip_tax_query_sync_for_select(this)) {
+                    return true;
+                  }
+                  if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
+                    if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
+                      //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
                       if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
                         if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
                           var filter_param_type = "title";
@@ -4954,28 +7121,9 @@ function init_filter_params() {
                             name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
                             iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
                             irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                        var value = jQuery(this).find('option:selected').text();
+                        var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
                         divi_filter_params(type, val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                      }
-                    }
-                  } else {
-                    if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
-                      if (jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').length > 0) {
-                        //jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').attr('checked', 'checked');
-                        if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
-                          if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
-                            var filter_param_type = "title";
-                          } else {
-                            var filter_param_type = "no-title";
-                          }
-                          var type = jQuery(this).attr("data-field_type"),
-                              name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
-                              iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
-                              irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                          var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + term_val + '"]').parent().find('.radio-label').attr('title');
-                          divi_filter_params(type, val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                          return false;
-                        }
+                        return false;
                       }
                     }
                   }
@@ -4985,10 +7133,12 @@ function init_filter_params() {
           } else {
             if (jQuery('[data-name="' + val.taxonomy + '"]').length > 0) {
               jQuery('[data-name="' + val.taxonomy + '"]').each(function () {
-                if (jQuery(this).is('select')) {
-                  if (jQuery(this).find('option[value="' + val.terms + '"]').length > 0) {
-                    jQuery(this).find('option').removeProp('selected');
-                    jQuery(this).find('option[value="' + val.terms + '"]').prop('selected', true);
+                if (daf_skip_tax_query_sync_for_select(this)) {
+                  return true;
+                }
+                if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
+                  if (jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').length > 0) {
+                    jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').attr('checked', 'checked');
                     if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
                       if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
                         var filter_param_type = "title";
@@ -4999,28 +7149,9 @@ function init_filter_params() {
                           name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
                           iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
                           irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                      var value = jQuery(this).find('option:selected').text();
+                      var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').parent().find('.radio-label').attr('title');
                       divi_filter_params(type, val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                    }
-                  }
-                } else {
-                  if ( !jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms") ) {
-                    if (jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').length > 0) {
-                      jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').attr('checked', 'checked');
-                      if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
-                        if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
-                          var filter_param_type = "title";
-                        } else {
-                          var filter_param_type = "no-title";
-                        }
-                        var type = jQuery(this).attr("data-field_type"),
-                            name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title ").html(),
-                            iris_to = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-to").text(),
-                            irs_from = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".irs-from").text();
-                        var value = jQuery(this).closest('.search_filter_cont').find('input[value="' + val.terms + '"]').parent().find('.radio-label').attr('title');
-                        divi_filter_params(type, val.taxonomy, value, name, filter_param_type, iris_to, irs_from);
-                        return false;
-                      }
+                      return false;
                     }
                   }
                 }
@@ -5030,6 +7161,25 @@ function init_filter_params() {
         }
       });
 
+    }
+
+    if (typeof dataObj.s !== 'undefined' && dataObj.s !== '') {
+      jQuery('[data-name="s"]').each(function () {
+        if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("uncheck_init_terms")) {
+          return;
+        }
+        if (!jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params")) {
+          return;
+        }
+        if (jQuery(this).closest(".et_pb_de_mach_search_posts_item").hasClass("filter_params_yes_title")) {
+          var search_filter_param_type = "title";
+        } else {
+          var search_filter_param_type = "no-title";
+        }
+        var search_type = jQuery(this).attr("data-filtertype") || "textsearch";
+        var search_name = jQuery(this).closest(".et_pb_de_mach_search_posts_item").find(".et_pb_contact_field_options_title").html();
+        divi_filter_params(search_type, "s", dataObj.s, search_name, search_filter_param_type, '', '');
+      });
     }
   }
 }
@@ -5195,6 +7345,10 @@ function handle_conditional_fields(obj = null) {
               'radio_all_text': _this.data('radio-all-text'),
               'filter_count': filter_count,
               'query': query
+            }
+
+            if (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.wholesale_role) {
+              data.wholesale_role = d5_filter_ajax_object.wholesale_role;
             }
 
             load_conditional_ajax = true;
@@ -5452,8 +7606,11 @@ function show_filter_counts($loop=null, options) {
   options = options || {};
   var count_self_attr = jQuery('#divi_filter').attr('data-countself');
   var count_self = (typeof count_self_attr !== 'undefined' && count_self_attr !== '') ? count_self_attr : 'on';
-  // When count_self is 'none': keep initial load counts, but after user filter interactions do NOT refresh
-  if (count_self === 'none' && options.isInitialLoad === false) {
+  var forceBaselineCounts = options.forceBaselineCounts === true;
+  var forceCountRefresh = options.forceCountRefresh === true;
+  // When count_self is 'none': keep initial load counts, but after user filter interactions do NOT refresh.
+  // Still refresh after reset/clear-all, or when zero-result counts suppressed facets that must recover.
+  if (count_self === 'none' && options.isInitialLoad === false && !forceBaselineCounts && !forceCountRefresh) {
     return;
   }
   //Append custom table and coumns name to query param
@@ -5485,8 +7642,46 @@ function show_filter_counts($loop=null, options) {
   var $module_featured_posts = (typeof $loop !== 'undefined' && $loop !== null) ? $loop : jQuery(".divi-filter-archive-loop.main-loop");
 
   // During reset, always count from the original baseline query.
-  // Otherwise, count from the current filtered query so active filters stay reflected.
-  var useOriginalQueryForCount = (reset_filter_clicked === true);
+  // After "clear all" / BFCache restore, counts must rebuild from the unscoped loop query
+  // (prefer `data-loop-var`) — using only `data-filter-var` can keep a narrowed post set
+  // and hide facet options incorrectly.
+  if (forceBaselineCounts && $module_featured_posts && $module_featured_posts.length) {
+    // Drop cached baselines so `dafGetOriginalQuery()` does not keep serving a pre-filter snapshot
+    // after the server has already written the unscoped query onto `data-filter-var` (clear-all / BFCache).
+    dafClearLoopQueryCaches($module_featured_posts);
+    var filterVarBaseline = $module_featured_posts.attr('data-filter-var');
+    var loopVarBaseline = $module_featured_posts.attr('data-loop-var');
+    var baselineToSeed = null;
+
+    // After reset, data-filter-var was just updated from the server-cleared query — prefer it over
+    // data-loop-var which may still carry URL-synced meta_query from first paint.
+    if (reset_filter_clicked === true && dafLooksLikeQueryJson(filterVarBaseline)) {
+      baselineToSeed = filterVarBaseline;
+    } else if (dafLooksLikeQueryJson(loopVarBaseline)) {
+      try {
+        var loopVarParsed = JSON.parse(loopVarBaseline);
+        if (loopVarParsed && loopVarParsed.post_type) {
+          baselineToSeed = loopVarBaseline;
+        }
+      } catch (e) {
+        // ignore parse errors
+      }
+    }
+
+    if (!baselineToSeed && dafLooksLikeQueryJson(filterVarBaseline)) {
+      baselineToSeed = filterVarBaseline;
+    }
+
+    if (baselineToSeed) {
+      if (dafLooksLikeQueryJson(loopVarBaseline) && baselineToSeed !== loopVarBaseline) {
+        baselineToSeed = dafMergeResetLoopQueryJson(loopVarBaseline, baselineToSeed, $module_featured_posts);
+      }
+      dafRememberOriginalQuery($module_featured_posts, baselineToSeed);
+    }
+  }
+
+  var hasArchiveLoop = dafHasLegacyMainArchiveLoop();
+  var useOriginalQueryForCount = (reset_filter_clicked === true) || forceBaselineCounts;
   var post_var = useOriginalQueryForCount
     ? dafGetOriginalQuery($module_featured_posts)
     : $module_featured_posts.attr("data-filter-var");
@@ -5498,7 +7693,27 @@ function show_filter_counts($loop=null, options) {
     dafGetOriginalQuery($module_featured_posts);
   }
 
+  if (!dafLooksLikeQueryJson(post_var)) {
+    var searchBaselineQuery = dafBuildSearchPostsBaselineCountQuery();
+    if (dafLooksLikeQueryJson(searchBaselineQuery)) {
+      post_var = searchBaselineQuery;
+    }
+  }
+
   post_var = dafNormalizePostTypeQueryJson(post_var);
+
+  if (useOriginalQueryForCount && post_var) {
+    post_var = dafStripEncodedFilterConstraintsForBaselineCount(post_var);
+  }
+
+  if (useOriginalQueryForCount) {
+    queryParams = {};
+  }
+
+  if (!dafLooksLikeQueryJson(post_var) && !hasArchiveLoop) {
+    dafLog('state', 'get_count', 'Skipping get_count: no archive loop and no baseline query');
+    return;
+  }
 
   var current_loop_taxonomy = $module_featured_posts.data('current-taxonomy');
   var current_loop_taxterm = $module_featured_posts.data('current-taxterm');
@@ -5513,7 +7728,8 @@ function show_filter_counts($loop=null, options) {
 
   var count_self = ( typeof count_self_attr !== 'undefined' )?count_self_attr:'on';
 
-  // Get excluded terms from loop data attributes to filter them out of count results
+  // Get included / excluded terms from loop data attributes to scope count results
+  var include_cats = $module_featured_posts.attr("data-include_category") || '';
   var exclude_cats = $module_featured_posts.attr("data-exclude_category") || '';
   var exclude_tags = $module_featured_posts.attr("data-exclude_tags") || '';
 
@@ -5583,10 +7799,8 @@ function show_filter_counts($loop=null, options) {
   });
 
   if (filter_count_options.length > 0) {
-    // Double-check: Don't proceed if new loop builder is active (prevents duplicate calls)
-    var hasNewLoopBuilder = document.querySelector('[data-loop-id][data-post-id]') && document.getElementById('de-divi-loop-meta');
-    if (hasNewLoopBuilder) {
-      return; // Let the new loop builder system handle filter counts
+    if (dafShouldDeferFilterCountsToLoopBuilder()) {
+      return;
     }
     
     if (typeof filter_ajax_object === 'undefined' || !filter_ajax_object.security) {
@@ -5598,31 +7812,60 @@ function show_filter_counts($loop=null, options) {
       (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.nonce)
         ? d5_filter_ajax_object.nonce
         : filter_ajax_object.security;
+    var countPostType = '';
+    if (post_var) {
+      try {
+        var parsedCountPostType = JSON.parse(post_var);
+        if (parsedCountPostType && parsedCountPostType.post_type) {
+          countPostType = Array.isArray(parsedCountPostType.post_type)
+            ? parsedCountPostType.post_type.join(',')
+            : parsedCountPostType.post_type;
+        }
+      } catch (e) {
+        // leave countPostType empty
+      }
+    }
+    if (!countPostType) {
+      var searchPostTypes = dafCollectSearchPostsPostTypes();
+      if (searchPostTypes.length) {
+        countPostType = searchPostTypes.join(',');
+      }
+    }
+
     var data = {
       'security': filter_ajax_object.security,
       'nonce': countNonce,
       'get_count_nonce': countNonce,
       'query': post_var,
+      'posttype': countPostType,
       'filters': filter_count_options.join(','),
       'filter_types': filter_types.join(','),
       'filter_parents': filter_parents.join(','),
       'filter_has_current_tax_term': filter_has_current_tax_term,
       'filter_taxonomy_categorizing': filter_taxonomy_categorizing,
       'has_default_tax': has_default_tax,
+      'current_loop_taxonomy': current_loop_taxonomy,
+      'current_loop_taxterm': current_loop_taxterm,
       'count_self' : count_self,
       'acfCustomDatabase': acfCustomDatabase,
       'queryParams': queryParams,
+      'include_cats': include_cats,
       'exclude_cats': exclude_cats,
       'exclude_tags': exclude_tags,
       'cid': cid,
-      'debug': dafDebug ? 1 : 0
+      'debug': dafDebug ? 1 : 0,
+      'daf_debug': dafDebug ? 1 : 0
     };
+
+    if (typeof d5_filter_ajax_object !== 'undefined' && d5_filter_ajax_object.wholesale_role) {
+      data.wholesale_role = d5_filter_ajax_object.wholesale_role;
+    }
 
     const restCountUrl = d5_filter_ajax_object.restUrl + 'get_count';
     var requestStartTime = performance.now();
 
     dafLog('ajax', 'get_count', 'CID:', cid, '| Trigger:', is_first_load ? 'INITIAL_LOAD' : 'FILTER_CLICK', '| URL:', window.location.href);
-    dafLog('state', 'get_count', 'CID:', cid, '| Query source:', useOriginalQueryForCount ? 'original_query(reset)' : 'current_filtered_query');
+    dafLog('state', 'get_count', 'CID:', cid, '| Query source:', useOriginalQueryForCount ? (forceBaselineCounts ? 'original_query(baseline_counts)' : 'original_query(reset)') : 'current_filtered_query');
     dafLog('state', 'get_count', 'CID:', cid, '| Container ID:', $module_featured_posts.attr('id'), '| Post Type:', (function() {
       try {
         var query = JSON.parse(post_var);
@@ -5639,7 +7882,21 @@ function show_filter_counts($loop=null, options) {
     dafLog('ajax', 'get_count', 'CID:', cid, '| REST URL:', restCountUrl);
     dafLog('ajax', 'get_count', 'CID:', cid, '| Full Payload:', data);
 
-    jQuery.ajax({
+    if (dafGetCountInFlight) {
+      if (options.isInitialLoad === true) {
+        dafLog('state', 'get_count', 'CID:', cid, '| Skipping duplicate get_count (already in flight)');
+        return;
+      }
+      dafLog('state', 'get_count', 'CID:', cid, '| Superseding in-flight get_count after filter');
+      dafAbortInFlightGetCount();
+    }
+    dafGetCountInFlight = true;
+    is_count_requesting = true;
+    if (typeof count_ajax_request !== 'undefined' && count_ajax_request && typeof count_ajax_request.abort === 'function') {
+      count_ajax_request.abort();
+    }
+
+    count_ajax_request = jQuery.ajax({
       url: restCountUrl,
       data: JSON.stringify(data),
       type: 'POST',
@@ -5699,13 +7956,16 @@ function show_filter_counts($loop=null, options) {
           }
         });
         
-        // Parse excluded terms into arrays for filtering filter options
+        // Parse included / excluded terms into arrays for filtering filter options
+        var included_cats_arr = include_cats ? include_cats.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s !== ''; }) : [];
         var excluded_cats_arr = exclude_cats ? exclude_cats.split(',').map(function(s) { return s.trim(); }) : [];
         var excluded_tags_arr = exclude_tags ? exclude_tags.split(',').map(function(s) { return s.trim(); }) : [];
+        // Search Posts pages without an archive loop have no loop baseline — do not hide options/modules from counts.
+        var suppressCountHiding = !dafHasLegacyMainArchiveLoop();
         
         jQuery('.search_filter_cont').each(function () {
           var $module = jQuery(this).closest('.et_pb_de_mach_search_posts_item');
-          var hide_module_for_empty = $module.hasClass('hide_module_for_empty');
+          var hide_module_for_empty = !suppressCountHiding && $module.hasClass('hide_module_for_empty');
           var hide_empty_onload = $module.hasClass('hide_empty_on_load');
           var origin_show_count = !$module.hasClass( 'hide_show_count' );
           var duplicate_filter_count = $module.hasClass('duplication_filter_count');
@@ -5717,13 +7977,8 @@ function show_filter_counts($loop=null, options) {
             var $option_list = jQuery(this).find('.et_pb_contact_field_options_list');
             
             if ( ( hide_empty_onload && is_first_load ) || $option_list.attr('data-filter-count') === 'on' ) {
-              var filter_option = $option_list.attr('data-filter-name');
-              var act_filter_option;
-              if( !duplicate_filter_count ) {
-                filter_option = "nondup_" + $option_list.attr('data-filter-name');
-                act_filter_option = $option_list.attr('data-filter-name');
-                if( act_filter_option?.all > filter_option?.all ){ filter_option.all = act_filter_option.all }
-              }
+              var filter_name = $option_list.attr('data-filter-name');
+              var filter_option = dafResolveFilterCountResponseKey(filter_name, duplicate_filter_count);
               // Check both class and attribute for show_empty setting
               // 'on' means show empty options, 'off' means hide empty options
               var show_empty_attr = $option_list.attr('data-show-empty');
@@ -5733,11 +7988,25 @@ function show_filter_counts($loop=null, options) {
 
               //var hide_empty_onload = ($option_list.attr('data-hide-empty-onload') == 'on');
               
-              // Determine which excluded terms apply to this filter based on filter type
-              var filter_name = $option_list.attr('data-filter-name') || '';
+              // Determine which excluded terms apply; when include_cats is set, category
+              // options absent from the (include-scoped) count payload — or with count 0 —
+              // are pruned so unrelated siblings stay hidden while terms with posts remain.
               var is_tag_filter = (filter_name === 'post_tag' || filter_name.indexOf('_tag') === filter_name.length - 4);
-              var is_cat_filter = (filter_name === 'category' || filter_name.indexOf('_category') === filter_name.length - 9);
+              var is_cat_filter = (filter_name === 'category' || filter_name === 'product_cat' || filter_name.indexOf('_category') === filter_name.length - 9 || filter_name.indexOf('_cat') === filter_name.length - 4);
               var applicable_exclusions = [];
+              var scoped_cat_keys = [];
+              var force_hide_empty_for_include = is_cat_filter && included_cats_arr.length > 0;
+              if (force_hide_empty_for_include) {
+                var countBucket = data[filter_option];
+                if (countBucket && typeof countBucket === 'object') {
+                  scoped_cat_keys = Object.keys(countBucket).filter(function(key) {
+                    if (key === 'all' || (typeof key === 'string' && key.indexOf('all_') === 0)) {
+                      return false;
+                    }
+                    return !dafIsFilterCountEmptyValue(countBucket[key]);
+                  });
+                }
+              }
               if (is_tag_filter && excluded_tags_arr.length > 0) {
                 applicable_exclusions = excluded_tags_arr;
               } else if (is_cat_filter && excluded_cats_arr.length > 0) {
@@ -5752,52 +8021,73 @@ function show_filter_counts($loop=null, options) {
                   jQuery(this).remove();
                   return; // continue to next option
                 }
-                
-                if (typeof data[filter_option] !== 'undefined' && typeof data[filter_option][data_val] !== 'undefined') {
-                  //jQuery(this).removeClass('empty');
-                  var count_value = data[filter_option][data_val];
-                  // Handle both string "0" and number 0
-                  var is_empty = count_value === 0 || count_value === '0' || parseInt(count_value, 10) === 0;
-                  if (is_empty) {
-                    if ( (is_first_load && hide_empty_onload) ) {
+
+                // Hide category options outside Archive Loop include terms on first load.
+                // Keep parent/ancestor rows of scoped leaf terms — get_count often omits parents
+                // because products are assigned only to child categories.
+                if (is_first_load && is_cat_filter && included_cats_arr.length > 0 && data_val && data_val !== '' && data_val !== 'all') {
+                  if (scoped_cat_keys.length > 0 && scoped_cat_keys.indexOf(data_val) === -1) {
+                    if (!dafCategoryOptionIsAncestorOfScoped(jQuery(this), $option_list, scoped_cat_keys)) {
                       jQuery(this).remove();
+                      return;
+                    }
+                  }
+                }
+                
+                if (typeof data_val !== 'undefined' && data_val !== '' && data_val !== 'all') {
+                var count_value = dafGetFilterCountValue(data, filter_name, duplicate_filter_count, data_val);
+                if (count_value !== undefined) {
+                  var is_empty = dafIsFilterCountEmptyValue(count_value);
+                  if (is_empty) {
+                    if (!suppressCountHiding && (force_hide_empty_for_include || (is_first_load && hide_empty_onload))) {
+                      // Do not remove nodes: a later baseline / clear-all get_count can widen counts again
+                      // (e.g. after back/forward). Removing here made options disappear permanently.
+                      dafHideFilterRadioOption(jQuery(this));
+                    } else if (!suppressCountHiding && (show_empty === false || show_empty_attr === 'off')) {
+                      // Hide empty options when hide empty is enabled
+                      jQuery(this).addClass('empty').removeClass('daf-empty-hidden');
+                      jQuery(this).each(function () {
+                        this.style.setProperty('display', 'none', 'important');
+                      });
                     } else {
-                      // Hide empty options if show_empty is false (hide empty enabled)
-                      // Show empty options if show_empty is true (show empty enabled)
-                      if (show_empty === false || show_empty_attr === 'off') {
-                        // Hide empty options when hide empty is enabled
-                        jQuery(this).addClass('empty');
-                      } else {
-                        // Show empty options when show empty is enabled
-                        jQuery(this).removeClass('empty');
-                      }
+                      // Show empty options when show empty is enabled or counts cannot scope a loop baseline
+                      dafShowFilterRadioOption(jQuery(this));
                     }
                   } else {
-                    jQuery(this).removeClass('empty');
+                    dafShowFilterRadioOption(jQuery(this));
                   }
                   if ( origin_show_count ) {
                     if (jQuery(this).find('span.radio-count').length > 0) {
-                      jQuery(this).find('span.radio-count').html(data[filter_option][data_val]);
+                      jQuery(this).find('span.radio-count').html(count_value);
                     } else {
-                      jQuery(this).append('<span class="radio-count">' + data[filter_option][data_val] + '</span>');
+                      jQuery(this).append('<span class="radio-count">' + count_value + '</span>');
                     }
                   }
                   } else {
-                    if (is_first_load && hide_empty_onload) {
-                      jQuery(this).remove();  
+                    if (dafIsSingleProductMainArchiveContext() && is_first_load) {
+                      dafShowFilterRadioOption(jQuery(this));
+                    } else if (!suppressCountHiding && (force_hide_empty_for_include || (is_first_load && hide_empty_onload))) {
+                      dafHideFilterRadioOption(jQuery(this));
+                    } else if (!suppressCountHiding && (show_empty === false || show_empty_attr === 'off')) {
+                      jQuery(this).addClass('empty').removeClass('daf-empty-hidden');
+                      jQuery(this).each(function () {
+                        this.style.setProperty('display', 'none', 'important');
+                      });
                     } else {
-                      // Hide empty options if show_empty is false (hide empty enabled)
-                      // Show empty options if show_empty is true (show empty enabled)
-                      if (show_empty === false || show_empty_attr === 'off') {
-                        // Hide empty options when hide empty is enabled
-                        jQuery(this).addClass('empty');
-                      } else {
-                        // Show empty options when show empty is enabled
-                        jQuery(this).removeClass('empty');
-                      }
+                      dafShowFilterRadioOption(jQuery(this));
                     }
                   }
+                }
               });
+
+              dafRecoverFacetOptionsAfterCount(
+                data,
+                filter_name,
+                duplicate_filter_count,
+                $option_list,
+                origin_show_count,
+                is_first_load
+              );
 
               if ( $option_list.find('.post_obj_sub_cat').length > 0 ) {
                 $option_list.find('.post_obj_sub_cat').each(function(){
@@ -5811,20 +8101,8 @@ function show_filter_counts($loop=null, options) {
                     jQuery(this).find('.post-object-taxonomy').parent().find('.radio-count').html( sub_option_counts );
                 });
               } else {
-                if ( duplication_filter_count_parent ) {
-                  $option_list.find('.is-collapsible').each(function(){
-                      var parent_cat_id = jQuery(this).attr('data_cat_id');
-                      var sub_option_counts = 0;
-                      $option_list.find('.et_pb_contact_field_radio[data_parent_cat_id="'+parent_cat_id+'"]').each(function(){
-                          if ( jQuery(this).attr('data_cat_id') !== parent_cat_id ) {
-                              sub_option_counts = sub_option_counts + parseInt( jQuery(this).find('.radio-count').html() );
-                          }
-                      });
-      
-                      //jQuery(this).find('.radio-count').html( sub_option_counts );
-                      $option_list.find('.et_pb_contact_field_radio[data_cat_id="'+parent_cat_id+'"]').find('.radio-count').html( sub_option_counts );
-                  });
-                }
+                // Always roll child counts into collapsible parents (live category hierarchy UI).
+                dafRollupCollapsibleCategoryCounts($option_list, origin_show_count);
 
                 // TODO: Remove if not required
                 // if ( $option_list.find('.is-collapse').length == 0 && duplicate_filter_count ) {
@@ -5865,19 +8143,22 @@ function show_filter_counts($loop=null, options) {
               }
             }
           } else if (jQuery(this).find('.et_pb_contact_field[data-filtertype="select"]').length > 0) {
-            var filter_option = jQuery(this).find('.et_pb_contact_field').attr('data-filter-name');
+            var filter_name_select = jQuery(this).find('.et_pb_contact_field').attr('data-filter-name');
             var show_empty = jQuery(this).find('.et_pb_contact_field').attr('data-show-empty');
             var select2_enabled = jQuery(this).find('select').hasClass('select2-hidden-accessible');
+            var is_cat_filter_select = (filter_name_select === 'category' || filter_name_select === 'product_cat' || (filter_name_select && (filter_name_select.indexOf('_category') === filter_name_select.length - 9 || filter_name_select.indexOf('_cat') === filter_name_select.length - 4)));
+            var force_hide_empty_for_include_select = is_cat_filter_select && included_cats_arr.length > 0;
             //var hide_empty_onload = (jQuery(this).find('.et_pb_contact_field').attr('data-hide-empty-onload') == 'on');
             if (jQuery(this).find('.et_pb_contact_field').attr('data-filter-count') === 'on') {
               jQuery(this).find('select option').each(function () {
                 var option_val = jQuery(this).val();
-                if ( option_val !== '' ) {
-                if (data[filter_option] && typeof data[filter_option][option_val] !== 'undefined') {
-                    if (data[filter_option][option_val] === 0 ) {
-                      if (is_first_load && hide_empty_onload) {
-                        jQuery(this).remove();
-                      } else if ( 'on' !== show_empty ) {
+                if ( option_val !== '' && option_val !== 'all' ) {
+                var count_value = dafGetFilterCountValue(data, filter_name_select, duplicate_filter_count, option_val);
+                if (count_value !== undefined) {
+                    if (dafIsFilterCountEmptyValue(count_value)) {
+                      if (!suppressCountHiding && (force_hide_empty_for_include_select || (is_first_load && hide_empty_onload))) {
+                        jQuery(this).hide();
+                      } else if (!suppressCountHiding && 'on' !== show_empty) {
                       if (select2_enabled) {
                         jQuery(this).prop('disabled', 'disabled');
                       } else {
@@ -5889,10 +8170,14 @@ function show_filter_counts($loop=null, options) {
                     jQuery(this).removeProp('disabled');
                     jQuery(this).removeAttr('disabled');
                   }
+                } else if (dafIsSingleProductMainArchiveContext() && is_first_load) {
+                    jQuery(this).show();
+                    jQuery(this).removeProp('disabled');
+                    jQuery(this).removeAttr('disabled');
                 } else {
-                    if (is_first_load && hide_empty_onload) {
-                      jQuery(this).remove();
-                    } else if ( 'on' !== show_empty ) {
+                    if (!suppressCountHiding && (force_hide_empty_for_include_select || (is_first_load && hide_empty_onload))) {
+                      jQuery(this).hide();
+                    } else if (!suppressCountHiding && 'on' !== show_empty) {
                     if (select2_enabled) {
                       jQuery(this).prop('disabled', 'disabled');
                     } else {
@@ -5922,6 +8207,8 @@ function show_filter_counts($loop=null, options) {
                   if ($module.closest('.divi-filer-toggle, .divi-filer-toggle-mob').length) {
                     $module.removeClass('visible');
                   }
+                } else if ( !$module.hasClass('conditional_hide') ) {
+                  $module.show();
                 }
               }
             }
@@ -5964,8 +8251,10 @@ function show_filter_counts($loop=null, options) {
           }
         });
 
+        applyCollapsibleInitialState('#divi_filter');
+
         jQuery('#divi_filter').removeAttr('data-onload');
-        is_filtering = false;
+        is_count_requesting = false;
         //is_first_load = false;
       },
       error: function(xhr, status, error) {
@@ -5977,7 +8266,10 @@ function show_filter_counts($loop=null, options) {
         jQuery('#divi_filter').css('pointer-events', 'all');
         jQuery('.et_pb_de_mach_search_posts_item:not(.conditional_hide),.et_pb_de_mach_orderby,.divi-filter-result-count').animate({ "opacity": 1 }, 250);
         $loop.closest('.filtered-posts-cont').find('.ajax-loading').remove();
-        is_filtering = false;
+        is_count_requesting = false;
+      },
+      complete: function () {
+        dafGetCountInFlight = false;
       }
     });
   } else {
@@ -6004,26 +8296,322 @@ function show_filter_counts($loop=null, options) {
 
 var placeSearch;
 
-function initAutocomplete() {
-  // Create the autocomplete object, restricting the search to geographical
-  // location types.
-  //autocomplete = [];
-  jQuery('.divi-acf-map').each(function(){
-    var autocomplete = new google.maps.places.Autocomplete(
-      (this),
-      { types: ['(regions)'] });
+/**
+ * Map address field wrapper — hidden lat/lng live in .et_pb_contact_field_p, not as input siblings.
+ */
+function dafMapAddressFieldWrap($input) {
+  var $wrap = $input.closest('.et_pb_contact_field_p');
+  return $wrap.length ? $wrap.first() : $input.parent();
+}
 
-    // When the user selects an address from the dropdown, populate the address
-    // fields in the form.
-    autocomplete.addListener('place_changed', function () {
-      var place = autocomplete.getPlace();
-      jQuery('.map_address_lat').val(place.geometry.location.lat());
-      jQuery('.map_address_lng').val(place.geometry.location.lng());
-      if ( jQuery('.map_address_lat').closest('.et_pb_de_mach_filter_posts, .divi_filter_module').find(' > .et_pb_module_inner > div').hasClass('updatetype-update_field') ) {
-        filter_ajax_request.abort();
-        filter_by_address = true;
-        divi_find_filters_to_filter();
+function dafMapAddressFieldSetCoords($input, lat, lng) {
+  dafMapAddressFieldWrap($input).find('.map_address_lat').first().val(lat);
+  dafMapAddressFieldWrap($input).find('.map_address_lng').first().val(lng);
+}
+
+function dafMapAddressFieldGetCoords($input) {
+  var $wrap = dafMapAddressFieldWrap($input);
+  return {
+    lat: $wrap.find('.map_address_lat').first().val(),
+    lng: $wrap.find('.map_address_lng').first().val()
+  };
+}
+
+function dafMapAddressPlaceLabel(place) {
+  if (!place) {
+    return '';
+  }
+  var label = (place.formatted_address || place.name || '').toString().trim();
+  if (label === '' && place.address_components && place.address_components.length) {
+    label = place.address_components.map(function (c) { return c.long_name; }).join(', ');
+  }
+  return label;
+}
+
+function dafMapAddressPlaceIsComplete(place) {
+  return !!(place && (place.geometry || place.formatted_address || place.name));
+}
+
+function dafMapAddressGeocodeTextAndApply($mapInput, addressText) {
+  var text = (addressText || '').toString().trim();
+  if (!text || !$mapInput || !$mapInput.length) {
+    return;
+  }
+  if (typeof google === 'undefined' || !google.maps || !google.maps.Geocoder) {
+    $mapInput.val(text);
+    dafMapAddressApplySearch($mapInput);
+    return;
+  }
+
+  var geocoder = new google.maps.Geocoder();
+  geocoder.geocode({ address: text }, function (results, status) {
+    if (status !== 'OK' || !results || !results[0]) {
+      dafLog('state', 'map-address', 'Geocode fallback: using typed text only', {
+        text: text,
+        status: status
+      });
+      $mapInput.val(text);
+      dafMapAddressApplySearch($mapInput);
+      return;
+    }
+
+    var result = results[0];
+    var loc = result.geometry.location;
+    var formatted = (result.formatted_address || text).toString().trim();
+
+    $mapInput.data('daf-applying-place', 1);
+    $mapInput.val(formatted);
+    $mapInput.removeData('daf-applying-place');
+    $mapInput.data('daf-place-selected', 1);
+    dafMapAddressFieldSetCoords($mapInput, loc.lat(), loc.lng());
+    dafLog('state', 'map-address', 'Geocode fallback applied', { address: formatted });
+    dafMapAddressApplySearch($mapInput);
+  });
+}
+
+function dafMapAddressPacItemMainText(item) {
+  var $item = jQuery(item);
+  var query = $item.find('.pac-item-query').first().text();
+  if (query) {
+    return query.trim();
+  }
+  var full = ($item.text() || '').replace(/\s+/g, ' ').trim();
+  if (!full) {
+    return '';
+  }
+  return full.split(',')[0].trim();
+}
+
+function dafMapAddressIsUpdateFieldMode() {
+  var $filterRoot = jQuery('#divi_filter');
+  if ($filterRoot.length && $filterRoot.hasClass('updatetype-update_field')) {
+    return true;
+  }
+  return jQuery('.divi_filter_module.updatetype-update_field').length > 0;
+}
+
+function dafMapAddressHasFilterModule() {
+  return jQuery('#divi_filter').length > 0 || jQuery('.divi_filter_module').length > 0;
+}
+
+function dafMapAddressSyncUrl($mapInput) {
+  var val = ($mapInput.val() || '').toString().trim();
+  var fieldName = ($mapInput.attr('data-name') || $mapInput.attr('name') || '').toString();
+  if (fieldName && typeof divi_append_url === 'function') {
+    divi_append_url(fieldName, val);
+  }
+  var $radius = $mapInput.closest('.search_filter_cont').find('.divi-acf-map-radius').first();
+  if (!$radius.length) {
+    $radius = jQuery('#divi_filter').find('.divi-acf-map-radius').first();
+  }
+  if (!$radius.length) {
+    $radius = jQuery('.divi-acf-map-radius').first();
+  }
+  if ($radius.length && typeof divi_append_url === 'function') {
+    divi_append_url('map_radius', $radius.val());
+    divi_append_url('map_radius_unit', $radius.data('radius-type') || '');
+  }
+}
+
+function dafMapAddressRunFilter($mapInput) {
+  if (!dafMapAddressHasFilterModule()) {
+    dafLog('state', 'map-address', 'Skip filter: no filter module on page');
+    return;
+  }
+  if (typeof filter_ajax_request !== 'undefined' && filter_ajax_request && typeof filter_ajax_request.abort === 'function') {
+    filter_ajax_request.abort();
+  }
+  filter_by_address = true;
+  dafLog('state', 'map-address', 'Run map radius filter', {
+    address: ($mapInput.val() || '').toString().trim(),
+    update_field_mode: dafMapAddressIsUpdateFieldMode()
+  });
+  divi_find_filters_to_filter();
+}
+
+function dafMapAddressApplySearch($mapInput) {
+  var val = ($mapInput.val() || '').toString().trim();
+  if (val === '') {
+    return;
+  }
+  $mapInput.data('daf-map-filter-applied-at', Date.now());
+  dafMapAddressSyncUrl($mapInput);
+  dafLog('state', 'map-address', 'Apply map search', { value: val });
+
+  // Divi 4 "On change" modules expose handleFilterInput in inline FilterPosts script.
+  if (dafMapAddressIsUpdateFieldMode()) {
+    $mapInput.trigger('daf-map-place-applied');
+    return;
+  }
+  dafMapAddressRunFilter($mapInput);
+}
+
+function dafMapAddressApplyPlaceFromAutocomplete($mapInput, autocomplete, attempt, pacFallbackText) {
+  if (!$mapInput || !$mapInput.length || !autocomplete) {
+    return;
+  }
+
+  attempt = attempt || 0;
+  var place = autocomplete.getPlace();
+
+  if (!dafMapAddressPlaceIsComplete(place)) {
+    if (attempt < 6) {
+      var delayMs = attempt === 0 ? 50 : (attempt < 3 ? 100 : 200);
+      dafLog('state', 'map-address', 'place_changed: waiting for place details', {
+        attempt: attempt,
+        input_value: ($mapInput.val() || '').toString().trim()
+      });
+      setTimeout(function () {
+        dafMapAddressApplyPlaceFromAutocomplete($mapInput, autocomplete, attempt + 1, pacFallbackText);
+      }, delayMs);
+      return;
+    }
+
+    var fallbackText = (pacFallbackText || ($mapInput.val() || '')).toString().trim();
+    if (fallbackText) {
+      dafLog('state', 'map-address', 'place_changed: using pac-item / input text fallback', {
+        text: fallbackText
+      });
+      dafMapAddressGeocodeTextAndApply($mapInput, fallbackText);
+    }
+    return;
+  }
+
+  var formattedAddress = dafMapAddressPlaceLabel(place);
+  if (!formattedAddress) {
+    return;
+  }
+
+  $mapInput.data('daf-applying-place', 1);
+  $mapInput.val(formattedAddress);
+  $mapInput.removeData('daf-applying-place');
+  $mapInput.removeData('daf-pac-selecting');
+  $mapInput.data('daf-place-selected', 1);
+
+  if (place.geometry && place.geometry.location) {
+    var lat = place.geometry.location.lat();
+    var lng = place.geometry.location.lng();
+    dafMapAddressFieldSetCoords($mapInput, lat, lng);
+  }
+
+  dafLog('state', 'map-address', 'place_changed', { address: formattedAddress });
+  dafMapAddressApplySearch($mapInput);
+}
+
+function dafMapAddressBindPacItemSelectFallbackOnce() {
+  if (window.dafMapPacItemClickBound) {
+    return;
+  }
+  window.dafMapPacItemClickBound = true;
+
+  jQuery(document).on('mousedown', '.pac-container .pac-item', function () {
+    var $active = window.dafActiveMapInput;
+    if (!$active || !$active.length) {
+      return;
+    }
+    $active.data('daf-pac-selecting', 1);
+    $active.data('daf-pac-item-text', dafMapAddressPacItemMainText(this));
+  });
+
+  jQuery(document).on('click', '.pac-container .pac-item', function () {
+    var $active = window.dafActiveMapInput;
+    if (!$active || !$active.length) {
+      return;
+    }
+    var ac = $active.data('daf-autocomplete-instance');
+    if (!ac) {
+      return;
+    }
+    var pacText = $active.data('daf-pac-item-text') || dafMapAddressPacItemMainText(this);
+    setTimeout(function () {
+      dafMapAddressApplyPlaceFromAutocomplete($active, ac, 0, pacText);
+    }, 200);
+  });
+}
+
+function dafMapAddressBindPacContainerMousedownOnce() {
+  if (window.dafMapPacMousedownBound) {
+    return;
+  }
+  window.dafMapPacMousedownBound = true;
+  // Keep focus on the input so blur does not fire before place_changed (standard Places pattern).
+  jQuery(document).on('mousedown', '.pac-container', function (e) {
+    e.preventDefault();
+  });
+}
+
+function initAutocomplete() {
+  dafMapAddressBindPacContainerMousedownOnce();
+  dafMapAddressBindPacItemSelectFallbackOnce();
+
+  jQuery('.divi-acf-map').each(function(){
+    var $mapInput = jQuery(this);
+    if ($mapInput.data('daf-autocomplete-bound')) {
+      return;
+    }
+    $mapInput.data('daf-autocomplete-bound', 1);
+
+    var autocomplete = new google.maps.places.Autocomplete(
+      this,
+      { types: ['(regions)'] }
+    );
+    $mapInput.data('daf-autocomplete-instance', autocomplete);
+
+    // Only use browser geolocation when the field is empty (not after picking a suggestion).
+    $mapInput.on('focus', function () {
+      window.dafActiveMapInput = $mapInput;
+      if ($mapInput.data('daf-place-selected')) {
+        return;
       }
+      var currentVal = ($mapInput.val() || '').toString().trim();
+      if (currentVal !== '') {
+        return;
+      }
+      geolocate(this);
+    });
+
+    $mapInput.on('input', function () {
+      if ($mapInput.data('daf-applying-place') || $mapInput.data('daf-pac-selecting')) {
+        return;
+      }
+      $mapInput.removeData('daf-place-selected');
+    });
+
+    $mapInput.on('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+      }
+    });
+
+    var mapBlurTimer = null;
+    $mapInput.on('blur', function () {
+      clearTimeout(mapBlurTimer);
+      mapBlurTimer = setTimeout(function () {
+        var appliedAt = $mapInput.data('daf-map-filter-applied-at') || 0;
+        if (Date.now() - appliedAt < 400) {
+          return;
+        }
+        if ($mapInput.data('daf-applying-place')) {
+          return;
+        }
+        if ($mapInput.data('daf-pac-selecting')) {
+          return;
+        }
+        if ($mapInput.data('daf-place-selected')) {
+          $mapInput.removeData('daf-place-selected');
+          return;
+        }
+        var val = ($mapInput.val() || '').toString().trim();
+        if (val === '') {
+          return;
+        }
+        dafMapAddressApplySearch($mapInput);
+      }, 300);
+    });
+
+    autocomplete.addListener('place_changed', function () {
+      clearTimeout(mapBlurTimer);
+      dafMapAddressApplyPlaceFromAutocomplete($mapInput, autocomplete);
     });
   });
 }
@@ -6032,8 +8620,25 @@ function initAutocomplete() {
 // as supplied by the browser's 'navigator.geolocation' object.
 function geolocate(obj) {
   var _this = jQuery(obj);
+  if (_this.data('daf-place-selected')) {
+    return;
+  }
+  var currentVal = (_this.val() || '').toString().trim();
+  if (currentVal !== '') {
+    return;
+  }
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(function (position) {
+      if (_this.data('daf-place-selected')) {
+        return;
+      }
+      if (_this.data('daf-pac-selecting')) {
+        return;
+      }
+      var currentVal = (_this.val() || '').toString().trim();
+      if (currentVal !== '') {
+        return;
+      }
       var geolocation = {
         lat: position.coords.latitude,
         lng: position.coords.longitude
@@ -6049,6 +8654,17 @@ function geolocate(obj) {
 }
 
 function getLocation( lat, lng, obj ) {
+  var $input = jQuery(obj);
+  if ($input.data('daf-place-selected')) {
+    return;
+  }
+  if ($input.data('daf-pac-selecting')) {
+    return;
+  }
+  var currentVal = ($input.val() || '').toString().trim();
+  if (currentVal !== '') {
+    return;
+  }
   var geocoder = new google.maps.Geocoder;
   var addressComponents = {};
   geocoder.geocode({
@@ -6058,7 +8674,7 @@ function getLocation( lat, lng, obj ) {
       }
   }, function (results, status){
       if(status === google.maps.GeocoderStatus.OK){
-          if (results[1]) {
+          if (results[0]) {
               var result = results[0].address_components;
 
               for (var i = 0; i < result.length; i++) {
@@ -6075,10 +8691,8 @@ function getLocation( lat, lng, obj ) {
                       addressComponents.postal_code = result[i].long_name
                   }
               }
-              //callback(addressComponents);
-              obj.val( results[0].formatted_address );
-              obj.siblings('.map_address_lat').val( lat );
-              obj.siblings('.map_address_lng').val( lng );
+              $input.val( results[0].formatted_address );
+              dafMapAddressFieldSetCoords($input, lat, lng);
           } else {
               alert('No information found.');
           }
@@ -6087,6 +8701,7 @@ function getLocation( lat, lng, obj ) {
   });
 }
 window.divi_find_filters_to_filter = divi_find_filters_to_filter;
+window.show_hide_reset = show_hide_reset;
 /**
  * Initialize filters from URL parameters on page load
  * This function reads URL parameters like ?filter=true&product_cat=lighting
@@ -6101,15 +8716,16 @@ function init_filters_from_url() {
   
   try {
     const params = new URLSearchParams(window.location.search);
-    const hasFilterParam = params.get('filter') === 'true';
+    const hasFilterParam = dafIsFilterUrlFlagEnabled(window.location.search);
     
     dafLog('state', 'init_filters_from_url', 'URL params:', {
       hasFilterParam: hasFilterParam,
+      filter_raw: params.get('filter'),
       allParams: Array.from(params.entries())
     });
     
     if (!hasFilterParam) {
-      dafLog('state', 'init_filters_from_url', 'No filter=true parameter, skipping URL initialization');
+      dafLog('state', 'init_filters_from_url', 'No enabled filter URL flag (?filter=), skipping URL initialization');
       return;
     }
     
@@ -6172,7 +8788,7 @@ function init_filters_from_url() {
     
     for (let [key, value] of params.entries()) {
       // Skip non-filter params: filter flag, debug, orderby (handled above), and pagination params
-      if (key === 'filter' || key === 'daf_debug' || key === 'orderby') {
+      if (key === 'filter' || key === 'daf_debug' || key === 'orderby' || key === 'currency' || key === 'woocs_currency') {
         continue;
       }
       
@@ -6239,14 +8855,55 @@ function init_filters_from_url() {
             }
           }
         } else if (element.tagName === 'INPUT') {
-          // Handle text inputs
-          element.value = value;
+          var $input = jQuery(element);
+          if ($input.hasClass('js-datepicker')) {
+            var packedDateVal = (value || '').toString().trim();
+            var displayDateVal = packedDateVal;
+            var startAttr = '';
+            var endAttr = '';
+            var configuredFormat = ($input.attr('data-date_format') || $input.attr('data-format') || 'MM/DD/YYYY').toString();
+
+            if (/^\d{8};\d{8}$/.test(packedDateVal) && typeof moment === 'function') {
+              var packedParts = packedDateVal.split(';');
+              var startMoment = moment(packedParts[0], 'YYYYMMDD', true);
+              var endMoment = moment(packedParts[1], 'YYYYMMDD', true);
+              if (startMoment.isValid() && endMoment.isValid()) {
+                startAttr = startMoment.format(configuredFormat);
+                endAttr = endMoment.format(configuredFormat);
+                displayDateVal = (startAttr === endAttr) ? startAttr : (startAttr + ' - ' + endAttr);
+              }
+            } else if (/^\d{8}$/.test(packedDateVal) && typeof moment === 'function') {
+              var singleMoment = moment(packedDateVal, 'YYYYMMDD', true);
+              if (singleMoment.isValid()) {
+                startAttr = endAttr = singleMoment.format(configuredFormat);
+                displayDateVal = startAttr;
+              }
+            }
+
+            element.value = displayDateVal;
+            if (startAttr !== '') {
+              $input.attr('data-start_date', startAttr);
+            }
+            if (endAttr !== '') {
+              $input.attr('data-end_date', endAttr);
+            }
+          } else {
+            element.value = value;
+          }
           filtersApplied = true;
           dafLog('state', 'init_filters_from_url', 'Applied to input:', { key: key, value: value });
           
           // Trigger change only when not on search results page (avoid AJAX filter overwriting server results)
           if (!isSearchResultsPage) {
             jQuery(element).trigger('change');
+          }
+
+          const $cont = jQuery(element).closest('.search_filter_cont');
+          if ($cont.length && $cont.closest('.et_pb_de_mach_search_posts_item').hasClass('filter_params')) {
+            const filterTitle = $cont.find('.et_pb_contact_field_options_title').text() || key;
+            const paramType = $cont.closest('.et_pb_de_mach_search_posts_item').hasClass('filter_params_yes_title') ? 'title' : 'no-title';
+            const filterType = element.getAttribute('data-filtertype') || 'textsearch';
+            divi_filter_params(filterType, key, value, filterTitle, paramType === 'title' ? 'title' : 'no-title', '', '');
           }
         }
       });
@@ -6294,11 +8951,34 @@ jQuery(document).ready(function() {
   dafLog('state', 'document-ready', 'Document ready, checking for URL filters');
   
   const params = new URLSearchParams(window.location.search);
-  if (params.get('filter') === 'true') {
-    dafLog('state', 'document-ready', 'filter=true detected, initializing from URL');
+  if (dafIsFilterUrlFlagEnabled(window.location.search)) {
+    dafLog('state', 'document-ready', 'Filter URL flag detected, initializing from URL', { filter_raw: params.get('filter') });
     init_filters_from_url();
   } else {
-    dafLog('state', 'document-ready', 'No filter=true parameter, normal initialization');
+    dafLog('state', 'document-ready', 'No filter URL flag, normal initialization', { filter_raw: params.get('filter') });
+  }
+});
+
+// BFCache (back/forward) can restore a filtered DOM while dropping `?filter=true` from the URL.
+// Clear cached baselines and refresh counts from the true loop baseline so facet lists recover.
+window.addEventListener('pageshow', function (event) {
+  try {
+    if (!event || !event.persisted) {
+      return;
+    }
+
+    dafLog('state', 'pageshow', 'BFCache restore detected; clearing loop query caches and refreshing counts');
+
+    dafClearLoopQueryCaches(jQuery('.divi-filter-archive-loop.main-loop'));
+
+    var hasNewLoopBuilder = document.querySelector('[data-loop-id][data-post-id]') && document.getElementById('de-divi-loop-meta');
+    if (!hasNewLoopBuilder && typeof show_filter_counts === 'function') {
+      show_filter_counts(null, { isInitialLoad: true, forceBaselineCounts: true });
+    }
+  } catch (e) {
+    if (window.console && typeof window.console.warn === 'function') {
+      console.warn('[DAF] pageshow(bfcache) handler failed', e);
+    }
   }
 });
 
@@ -6307,8 +8987,49 @@ window.divi_filter_posts = divi_filter_posts;
 window.divi_remove_filters = divi_remove_filters;
 window.divi_filter_params = divi_filter_params;
 window.divi_filter_params_array = divi_filter_params_array;
+window.dafIsUnselectedFilterValue = dafIsUnselectedFilterValue;
+window.dafGetFilterSelectBySlug = dafGetFilterSelectBySlug;
+window.dafGetFilterPostsItemModule = dafGetFilterPostsItemModule;
+window.dafIsFilterParamDisplayEnabledForItem = dafIsFilterParamDisplayEnabledForItem;
+window.dafIsFilterParamDisplayEnabledForSlug = dafIsFilterParamDisplayEnabledForSlug;
 window.set_sync_field = set_sync_field;
 window.handle_conditional_fields = handle_conditional_fields;
 window.geolocate = geolocate;
 window.initAutocomplete = initAutocomplete;
 window.init_filters_from_url = init_filters_from_url;
+
+function dafTryInitAcfMapAutocomplete() {
+  if (!document.querySelector('.divi-acf-map')) {
+    return true;
+  }
+  if (typeof initAutocomplete !== 'function') {
+    return false;
+  }
+  if (typeof google === 'undefined' || !google.maps || !google.maps.places) {
+    return false;
+  }
+  initAutocomplete();
+  return true;
+}
+
+(function dafScheduleAcfMapAutocompleteWhenUsingDiviApi() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  jQuery(function () {
+    dafTryInitAcfMapAutocomplete();
+  });
+  if (!window.dafUseDiviGoogleMapsApi) {
+    return;
+  }
+  if (dafTryInitAcfMapAutocomplete()) {
+    return;
+  }
+  var attempts = 0;
+  var timer = setInterval(function () {
+    if (dafTryInitAcfMapAutocomplete() || ++attempts > 100) {
+      clearInterval(timer);
+    }
+  }, 100);
+  jQuery(window).on('et_pb_init_modules load', dafTryInitAcfMapAutocomplete);
+})();

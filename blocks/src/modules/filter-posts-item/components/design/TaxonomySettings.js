@@ -86,7 +86,7 @@ export default function TaxonomySettings({ attributes, setAttributes }) {
                     )}
 
                     {applyFilters(
-                        'daf_fpi_taxonomy_collapsible_categories_icon_font_size_color_settings',
+                        'divi_ajax_filter_fpi_taxonomy_collapsible_categories_icon_font_size_color_settings',
                         null,
                         {
                             filterTaxonomyCollapsibleCategories,

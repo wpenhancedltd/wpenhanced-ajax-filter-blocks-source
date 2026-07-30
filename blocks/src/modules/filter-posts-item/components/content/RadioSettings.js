@@ -28,6 +28,7 @@ export default function RadioSettings({
         radioStyle,
         radioDeselect,
         multipleRelation,
+        deselectParentOnChild,
         radioApperance,
         swatchSource,
         swatchAcfName,
@@ -78,6 +79,7 @@ export default function RadioSettings({
             radioStyle: blockJSON.attributes.radioStyle.default,
             radioDeselect: blockJSON.attributes.radioDeselect.default,
             multipleRelation: blockJSON.attributes.multipleRelation.default,
+            deselectParentOnChild: blockJSON.attributes.deselectParentOnChild.default,
             radioApperance: blockJSON.attributes.radioApperance.default,
             swatchSource: blockJSON.attributes.swatchSource.default,
             swatchAcfName: blockJSON.attributes.swatchAcfName.default,
@@ -106,6 +108,8 @@ export default function RadioSettings({
             radioDeselect !== blockJSON.attributes.radioDeselect.default ||
             multipleRelation !==
                 blockJSON.attributes.multipleRelation.default ||
+            deselectParentOnChild !==
+                blockJSON.attributes.deselectParentOnChild.default ||
             radioApperance !== blockJSON.attributes.radioApperance.default ||
             swatchSource !== blockJSON.attributes.swatchSource.default ||
             swatchAcfName !== blockJSON.attributes.swatchAcfName.default ||
@@ -187,7 +191,7 @@ export default function RadioSettings({
                             </span>
                             <div>
                                 {applyFilters(
-                                    'daf_upgrade_to_pro_control',
+                                    'divi_ajax_filter_upgrade_to_pro_control',
                                     <UpgradeToPro
                                         title={__(
                                             'Enable Deselect of Radio Button?',
@@ -213,7 +217,7 @@ export default function RadioSettings({
                     </FlexItem>
                     <FlexItem style={{ maxWidth: '32px' }}>
                         {applyFilters(
-                            'daf_fpi_radio_deselect_control',
+                            'divi_ajax_filter_fpi_radio_deselect_control',
                             <ToggleControl
                                 checked={false}
                                 onChange={onChangeToggleControl(
@@ -267,6 +271,44 @@ export default function RadioSettings({
                         __nextHasNoMarginBottom={true}
                         __next40pxDefaultSize={true}
                     />
+                    <Flex align='center' style={{ marginTop: '12px' }}>
+                        <FlexItem style={{ flexGrow: 1 }}>
+                            <Flex align='center' gap={1}>
+                                <div className='customize-control-title-wrapper'>
+                                    <strong>
+                                        {__(
+                                            'Deselect Parent When Child Selected',
+                                            'divi-ajax-filter'
+                                        )}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <Tooltip
+                                        text={__(
+                                            'When a subcategory is selected, automatically uncheck its parent categories so results narrow to the subcategory. Sibling categories can still be multi-selected.',
+                                            'divi-ajax-filter'
+                                        )}
+                                    >
+                                        <span
+                                            className='dashicons dashicons-editor-help'
+                                            style={{
+                                                cursor: 'pointer',
+                                            }}
+                                        />
+                                    </Tooltip>
+                                </div>
+                            </Flex>
+                        </FlexItem>
+                        <FlexItem style={{ maxWidth: '32px' }}>
+                            <ToggleControl
+                                checked={deselectParentOnChild}
+                                onChange={onChangeToggleControl(
+                                    'deselectParentOnChild'
+                                )}
+                                __nextHasNoMarginBottom={true}
+                            />
+                        </FlexItem>
+                    </Flex>
                 </>
             )}
 
@@ -286,7 +328,7 @@ export default function RadioSettings({
             </p>
             <SelectControl
                 value={radioApperance}
-                options={applyFilters('daf_fpi_radio_appearance_options', [
+                options={applyFilters('divi_ajax_filter_fpi_radio_appearance_options', [
                     {
                         label: __('Normal', 'divi-ajax-filter'),
                         value: 'normal',
@@ -794,7 +836,7 @@ export default function RadioSettings({
                         <span>{__('Limit Height', 'divi-ajax-filter')}</span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Limit Height',
@@ -818,7 +860,7 @@ export default function RadioSettings({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fpi_limit_height_control',
+                        'divi_ajax_filter_fpi_limit_height_control',
                         <ToggleControl
                             checked={false}
                             onChange={onChangeToggleControl('radioLimitHeight')}
@@ -831,7 +873,7 @@ export default function RadioSettings({
             </Flex>
 
             {applyFilters(
-                'daf_fpi_limit_height_show_more_less_text_icon_controls',
+                'divi_ajax_filter_fpi_limit_height_show_more_less_text_icon_controls',
                 null,
                 {
                     radioLimitHeight,

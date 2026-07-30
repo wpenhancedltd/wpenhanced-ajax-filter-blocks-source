@@ -141,6 +141,14 @@ if ( ! function_exists( 'daf_filterposts_classnames' ) ) {
             }
         }
 
+        if ( daf_bool_attr_is_on( $attrs['toggleIncludeTablet'] ?? false ) ) {
+            $whole_tablet = apply_filters( 'daf_filterposts_render_mobile_toggle_condition', false, $mobile_toggle ) && 'button' === $mobile_toggle_style;
+            $individual_tablet = apply_filters( 'daf_filterposts_render_mobile_toggle_ind_condition', false, $mobile_toggle_ind_filter );
+            if ( $whole_tablet || $individual_tablet ) {
+                $classes[] = 'toggle_mobile_tablet';
+            }
+        }
+
 		return implode(' ', $classes);
 	}
 }
@@ -148,6 +156,12 @@ if ( ! function_exists( 'daf_filterposts_classnames' ) ) {
 global $post;
 
 $block_id = $attributes['blockSelectorId'] ?? '';
+$daf_gb_wpml_post_id = 0;
+if ( isset( $block->context['postId'] ) ) {
+	$daf_gb_wpml_post_id = (int) $block->context['postId'];
+} elseif ( isset( $post ) && $post && isset( $post->ID ) ) {
+	$daf_gb_wpml_post_id = (int) $post->ID;
+}
 $filter_update_type = $attributes["updateType"] ?? 'update_button';
 $sync_filter_item = $attributes["synchronize"] ? 'on' : 'off';
 $sync_filter_item = apply_filters('daf_filterposts_render_synchronize', 'off', $sync_filter_item);
@@ -157,6 +171,9 @@ $update_count_by_self = is_bool( $update_count_raw )
 	? ( $update_count_raw ? 'on' : 'off' )
 	: ( in_array( $update_count_raw, array( 'on', 'off', 'none' ), true ) ? $update_count_raw : 'on' );
 $filter_initial_only = $attributes["initiallyLoadedPosts"];
+if ( 'on' === $filter_initial_only && function_exists( 'daf_enable_paginated_initial_post_id_expansion' ) ) {
+	daf_enable_paginated_initial_post_id_expansion();
+}
 
 $filter_param_container = '';
 
@@ -194,9 +211,26 @@ $toggle_start_state = isset( $attributes['toggleStartState'] ) && in_array( $att
     ? $attributes['toggleStartState']
     : ( ! empty( $attributes['toggleStartClosed'] ) ? 'all_closed' : 'first_open' );
 $toggle_start_state = apply_filters( 'daf_filterposts_render_toggle_start_state', $toggle_start_state, $attributes );
+$stock_visibility_mode = isset( $attributes['stockVisibilityMode'] ) && in_array( $attributes['stockVisibilityMode'], [ 'inherit', 'hide', 'show' ], true )
+    ? $attributes['stockVisibilityMode']
+    : 'inherit';
+$stock_visibility_mode = apply_filters( 'daf_filterposts_render_stock_visibility_mode', $stock_visibility_mode, $attributes );
 $slide_toggler = $attributes["toggleSlideElementID"] ?? 'slide-filter';
 $slide_toggler_hide_text = trim($attributes["toggleSlideCloseText"] ?? '') ?: '';
 $slide_toggler_hide_text = apply_filters('daf_filterposts_render_slide_toggler_hide_text', '', $slide_toggler_hide_text);
+if ( function_exists( 'de_daf_wpml_register_and_translate' ) && class_exists( 'DE_DAF_WPML_String_Keys' ) ) {
+	$daf_fp_ctx = 'Divi Ajax Filter - Filter Posts';
+	$daf_fp_n = function ( $suffix ) use ( $daf_gb_wpml_post_id, $block_id ) {
+		return DE_DAF_WPML_String_Keys::name( 'gb-filter-posts', $daf_gb_wpml_post_id, $block_id, $suffix );
+	};
+	$search_button_text = de_daf_wpml_register_and_translate( $daf_fp_ctx, $daf_fp_n( 'buttonText' ), $search_button_text );
+	$reset_text         = de_daf_wpml_register_and_translate( $daf_fp_ctx, $daf_fp_n( 'resetText' ), $reset_text );
+	$filter_toggle_hide_name = de_daf_wpml_register_and_translate( $daf_fp_ctx, $daf_fp_n( 'toggleCloseText' ), $filter_toggle_hide_name );
+	$filter_toggle_name      = de_daf_wpml_register_and_translate( $daf_fp_ctx, $daf_fp_n( 'toggleText' ), $filter_toggle_name );
+	if ( '' !== trim( (string) $slide_toggler_hide_text ) ) {
+		$slide_toggler_hide_text = de_daf_wpml_register_and_translate( $daf_fp_ctx, $daf_fp_n( 'toggleSlideCloseText' ), $slide_toggler_hide_text );
+	}
+}
 $align_reset = $attributes["alignReset"] ?? 'none';
 $grid_columns = $attributes["columns"] ?? 'auto';
 $grid_tablet_columns = $attributes["columnsTablet"] ?? 'auto';
@@ -2742,7 +2776,7 @@ echo '<div id="'.esc_attr( $block_id ).'" style="'.esc_attr( $sectionStyle ).'">
                         esc_attr($scrollto_fine_tune)
                     );
                 ?>
-                 <div id="divi_filter" class="<?php echo esc_attr($divi_filter_classes); ?>" data-settings='<?php echo esc_attr($divi_filter_data_settings); ?>' <?php echo wp_kses_post($slide_toggler_data);?> data-toggle-start-state="<?php echo esc_attr( $toggle_start_state ); ?>" data-countself="<?php echo esc_attr($update_count_by_self);?>" data-filter-initial-only="<?php echo esc_attr($filter_initial_only);?>" data-filter-param-container="<?php echo esc_attr($filter_param_container);?>" data-filter-param-icon-placement="<?php echo esc_attr($filterParamButtonsIconPlacement ?? ''); ?>">
+                 <div id="divi_filter" class="<?php echo esc_attr($divi_filter_classes); ?>" data-settings='<?php echo esc_attr($divi_filter_data_settings); ?>' <?php echo wp_kses_post($slide_toggler_data);?> data-toggle-start-state="<?php echo esc_attr( $toggle_start_state ); ?>" data-stock-visibility-mode="<?php echo esc_attr($stock_visibility_mode); ?>" data-countself="<?php echo esc_attr($update_count_by_self);?>" data-filter-initial-only="<?php echo esc_attr($filter_initial_only);?>" data-filter-param-container="<?php echo esc_attr($filter_param_container);?>" data-filter-param-icon-placement="<?php echo esc_attr($filterParamButtonsIconPlacement ?? ''); ?>">
                     
                     <form>
                         <div class="ajax-filter-results"></div>
@@ -2806,17 +2840,17 @@ echo '<div id="'.esc_attr( $block_id ).'" style="'.esc_attr( $sectionStyle ).'">
                                 }
                                 if($resetButtonsIconPlacement == 'right'){
                                     ?>
-                                        <a class="reset-filters et_pb_button" href=""><?php echo esc_attr($reset_text); ?> <?php echo wp_kses_post($resetButtonsIcon) . wp_kses_post($resetButtonsBackVideo); ?></a>
+                                        <a class="reset-filters et_pb_button" href="" aria-label="<?php echo esc_attr( $reset_text ); ?>"><?php echo esc_attr($reset_text); ?> <?php echo wp_kses_post($resetButtonsIcon) . wp_kses_post($resetButtonsBackVideo); ?></a>
                                     <?php
                                 }
                                 else if($resetButtonsIconPlacement == 'left'){
                                     ?>
-                                        <a class="reset-filters et_pb_button" href=""><?php echo wp_kses_post($resetButtonsIcon); ?> <?php echo esc_attr($reset_text); ?> <?php echo wp_kses_post($resetButtonsBackVideo); ?></a>
+                                        <a class="reset-filters et_pb_button" href="" aria-label="<?php echo esc_attr( $reset_text ); ?>"><?php echo wp_kses_post($resetButtonsIcon); ?> <?php echo esc_attr($reset_text); ?> <?php echo wp_kses_post($resetButtonsBackVideo); ?></a>
                                     <?php
                                 }
                                 else{
                                     ?>
-                                    <a class="reset-filters et_pb_button" href=""><?php echo esc_attr($reset_text) ?> <?php echo wp_kses_post($resetButtonsIcon) . wp_kses_post($resetButtonsBackVideo); ?></a>
+                                    <a class="reset-filters et_pb_button" href="" aria-label="<?php echo esc_attr( $reset_text ); ?>"><?php echo esc_attr($reset_text) ?> <?php echo wp_kses_post($resetButtonsIcon) . wp_kses_post($resetButtonsBackVideo); ?></a>
                                     <?php
                                 }
 
@@ -2826,7 +2860,7 @@ echo '<div id="'.esc_attr( $block_id ).'" style="'.esc_attr( $sectionStyle ).'">
                             }
                             else{
                         ?>
-                                <a class="reset-filters et_pb_button" href=""><?php echo esc_attr($reset_text) ?></a>
+                                <a class="reset-filters et_pb_button" href="" aria-label="<?php echo esc_attr( $reset_text ); ?>"><?php echo esc_attr($reset_text) ?></a>
                         <?php } ?>
                     </div>
                 </div>

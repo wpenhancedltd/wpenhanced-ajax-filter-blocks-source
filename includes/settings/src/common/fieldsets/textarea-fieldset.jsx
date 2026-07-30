@@ -1,6 +1,6 @@
 // common/fieldsets/textarea-fieldset.jsx
 import React, { useEffect, useMemo, useRef } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
@@ -82,7 +82,7 @@ export function TextareaFieldset({
         {label && (
           <Label htmlFor={id}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
         {optional && (
@@ -91,8 +91,6 @@ export function TextareaFieldset({
           </span>
         )}
       </div>
-
-      {description && <Description>{description}</Description>}
 
       <div className="mt-2 max-w-lg">
         <textarea

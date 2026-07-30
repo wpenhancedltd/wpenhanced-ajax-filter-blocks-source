@@ -9,6 +9,8 @@ export const moduleClassnames = ({ attrs }) => {
     
     const toggleAutoClose = attrs.toggleAutoClose ? 'on' : 'off';
     const mobileToggle = attrs.toggle ? 'on' : 'off';
+    const mobileToggleStyle = attrs.toggleStyle ?? 'button';
+    const mobileToggleIncludeTablet = attrs.toggleIncludeTablet ? 'on' : 'off';
     const mobileToggleIndividual = attrs.toggleIndividualItems ? 'on' : 'off';
 
     classes.push('divi-location-' + filterLocation);
@@ -44,6 +46,14 @@ export const moduleClassnames = ({ attrs }) => {
     
     if(mobileToggle === "on" ) {
       classes.push( "toggle_mobile" );
+    }
+
+    if ( mobileToggleIncludeTablet === "on" ) {
+      const wholeTablet = mobileToggle === "on" && mobileToggleStyle === "button";
+      const individualTablet = mobileToggleIndividual === "on";
+      if ( wholeTablet || individualTablet ) {
+        classes.push( "toggle_mobile_tablet" );
+      }
     }
 
   

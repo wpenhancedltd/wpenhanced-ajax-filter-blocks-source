@@ -336,10 +336,19 @@ p.et_pb_contact_field{
 .divi-location-fullwidth .inline_checkboxes .divi-filter-item {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5em 1.25em;
+    word-break: normal;
 }
 
 .divi-location-fullwidth .inline_checkboxes .divi-filter-item>* {
-    flex: 1;
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.divi-location-fullwidth .inline_checkboxes .et_pb_contact_field_radio {
+    flex: 0 0 auto;
+    max-width: 100%;
 }
 
 .divi-location-fullwidth .inline_checkboxes .divi-radio-tick_box .et_pb_contact_field_radio {
@@ -348,21 +357,38 @@ p.et_pb_contact_field{
 
 .divi-location-fullwidth .inline_checkboxes .radio-label {
     display: flex !important;
-    flex-direction: column;
-    justify-content: center;
-}
-.divi-location-fullwidth .inline_checkboxes .divi-filter-item>* {
-    flex: 1;
-}
-
-.divi-location-fullwidth .inline_checkboxes .divi-radio-tick_box .et_pb_contact_field_radio {
-    padding: 2px 10px 2px 0;
+    flex-direction: row;
+    align-items: center;
+    white-space: nowrap;
+    word-break: normal;
 }
 
-.divi-location-fullwidth .inline_checkboxes .radio-label {
-    display: flex !important;
-    flex-direction: column;
-    justify-content: center;
+@media (max-width: 768px) {
+    .divi-location-fullwidth .inline_checkboxes .divi-filter-item {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: flex-start;
+        max-width: 100%;
+        overflow-x: hidden;
+        box-sizing: border-box;
+    }
+
+    .divi-location-fullwidth.swatch-align-center.inline_checkboxes .divi-filter-item {
+        justify-content: center;
+    }
+
+    .divi-location-fullwidth .inline_checkboxes .radio-label {
+        white-space: normal;
+        overflow-wrap: break-word;
+        max-width: 100%;
+    }
+
+    .divi-location-fullwidth .inline_checkboxes .et_pb_contact_field_radio {
+        display: flex !important;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
 }
 
 .divi-filter-container {
@@ -545,7 +571,28 @@ p.filter-param-item:not(.has-background):last-of-type {
 
 .align_reset_right .reset-filters {
     text-align: right;
-    float: right;
+}
+
+.button_container.align_reset_left {
+    align-items: flex-start;
+}
+
+.button_container.align_reset_right {
+    align-items: flex-end;
+}
+
+.side_by_side_btns .button_container {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    max-width: 100%;
+}
+
+.side_by_side_btns .button_container.align_reset_left {
+    flex-direction: row-reverse;
 }
 
 .filter-param-tags {
@@ -614,8 +661,9 @@ p.filter-param-item:not(.has-background):last-of-type {
     text-align: right;
 }
 
-.mobile_toggle_trigger.et_pb_button {
-    display: none;
+.toggle_mobile #divi_filter_mobile_trigger.mobile_toggle_trigger.et_pb_button,
+.toggle_mobile .mobile_toggle_trigger.et_pb_button {
+    display: none !important;
 }
 
 .et-fb .remove_filter {
@@ -2158,7 +2206,8 @@ p.filter-param-item:not(.has-background):last-of-type {
 }
 
 @media (max-width: 768px) {
-    .mobile_toggle_trigger.et_pb_button {
+    .toggle_mobile #divi_filter_mobile_trigger.mobile_toggle_trigger.et_pb_button,
+    .toggle_mobile .mobile_toggle_trigger.et_pb_button {
         display: flex !important;
         align-items: center;
         width: fit-content;
@@ -2183,6 +2232,26 @@ p.filter-param-item:not(.has-background):last-of-type {
     .et_pb_column.slide.slide-close {
         opacity: 1;
         width: 100% !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 980px) {
+    .toggle_mobile_tablet .mobile_toggle_trigger.et_pb_button {
+        display: flex !important;
+        align-items: center;
+        width: fit-content;
+    }
+
+    .toggle_mobile_tablet .mobile_toggle_trigger.et_pb_button.right {
+        margin: 0 0 0 auto !important;
+    }
+
+    .toggle_mobile_tablet .mobile_toggle_trigger.et_pb_button.left {
+        margin: 0 auto 0 0 !important;
+    }
+
+    .toggle_mobile_tablet .mobile_toggle_trigger.et_pb_button svg {
+        display: block !important;
     }
 }
 

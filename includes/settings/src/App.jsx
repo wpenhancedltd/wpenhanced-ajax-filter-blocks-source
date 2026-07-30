@@ -17,6 +17,7 @@ import { getRegistry, initializeWindowAPI } from './registry';
 
 // Legacy support: static nav items (will be removed in future version)
 import { additionalNavItems, pluginConfig } from './specific/nav-items';
+import { getLegacyBodycommerceHubRedirect } from './specific/bodycommerce-hub-routing';
 
 /** Basic error boundary (kept small) */
 class ErrorBoundary extends React.Component {
@@ -65,6 +66,68 @@ const NotFound = ({ slug }) => (
   </div>
 );
 
+function PendingPluginPage({ slug, label }) {
+  return (
+    <div className="space-y-2 p-2">
+      <h1 className="text-xl font-semibold">{label || slug}</h1>
+      <p className="text-sm text-neutral-500">Loading settings…</p>
+    </div>
+  );
+}
+
+/** Default hash routes for plugins (slug => route with optional section). Set via PHP filter `de_sibling_hub_hash_routes`. */
+function getSiblingHubRoutes() {
+  if (typeof window === 'undefined') return {};
+  const routes = window.diviEngineSettingsObject?.siblingHubRoutes;
+  return routes && typeof routes === 'object' ? routes : {};
+}
+
+function resolveHubHashRoute(pageSlug) {
+  const routes = getSiblingHubRoutes();
+  const key = pageSlug || '';
+  if (key && routes[key]) {
+    return routes[key];
+  }
+  return key;
+}
+
+/**
+ * Parse location.hash into hub page + section.
+ * Returns null when a bare sibling slug should redirect to its default route.
+ */
+function parseHubHashFromLocation() {
+  if (typeof window === 'undefined') {
+    return { page: 'dashboard', section: null, shouldRedirect: false, redirectTo: '' };
+  }
+
+  const raw = window.location.hash.slice(1);
+  const trimmed = (raw || '').replace(/\/+$/, '');
+  const [page, ...rest] = (trimmed || '').split('/');
+  const section = rest.length ? rest.join('/') : null;
+  const routes = getSiblingHubRoutes();
+
+  const legacyBcRedirect = getLegacyBodycommerceHubRedirect(page || '', section);
+  if (legacyBcRedirect) {
+    const legacyParts = legacyBcRedirect.split('/');
+    return {
+      page: legacyParts[0] || 'dashboard',
+      section: legacyParts.length > 1 ? legacyParts.slice(1).join('/') : null,
+      shouldRedirect: true,
+      redirectTo: legacyBcRedirect,
+    };
+  }
+
+  // Only redirect bare #plugin-slug → default route (e.g. #divi-form-builder/), not #plugin-slug/section.
+  const shouldRedirect = Boolean(page && routes[page] && raw === page);
+
+  return {
+    page: page || 'dashboard',
+    section,
+    shouldRedirect,
+    redirectTo: shouldRedirect ? routes[page] : '',
+  };
+}
+
 function DarkModeToggle() {
   const [enabled, setEnabled] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -98,29 +161,48 @@ function DarkModeToggle() {
 }
 
 /**
+ * Divi Engine React BodyCommerce hub: mirrors `bodycommerce_new_settings` (see `specific/settings.php`).
+ * When Titan is in Classic mode (`no`), the tab/search entries must not mount.
+ */
+function bodycommerceReactHubAllowed() {
+  if (typeof window === 'undefined') return true;
+  const v = window.diviEngineSettingsObject?.bodycommerceHubEnabled;
+  return v !== false;
+}
+
+/**
  * Register bundled pages with the registry (for backwards compatibility)
  * This allows plugins that haven't migrated yet to still work
  */
 function registerBundledPages(organization) {
   const registry = getRegistry(organization);
-  
-  // If pluginConfig exists and has pages, register it
-  if (pluginConfig && pluginConfig.slug) {
-    // Build pages object from bundledPages
-    const pages = {};
-    Object.keys(bundledPages).forEach(slug => {
-      pages[slug] = bundledPages[slug];
-    });
-    
-    // Register or update plugin with pages (may have been pre-registered from PHP without pages)
+
+  if (pluginConfig?.slug === 'divi-bodycommerce' && !bodycommerceReactHubAllowed()) {
+    return;
+  }
+
+  const collectBodycommerceSettingsIndex = () => {
+    const index = [];
+    for (const mod of Object.values(pageModules)) {
+      const list = mod?.settingsIndex ?? mod?.SETTINGS_INDEX;
+      if (!Array.isArray(list)) continue;
+      index.push(...list);
+    }
+    return index;
+  };
+
+  if (pluginConfig?.slug && bundledPages[pluginConfig.slug]) {
     registry.registerPlugin({
       slug: pluginConfig.slug,
       label: pluginConfig.label || pluginConfig.slug,
       color: pluginConfig.color,
       order: pluginConfig.order,
-      pages,
+      pages: { [pluginConfig.slug]: bundledPages[pluginConfig.slug] },
+      settingsIndex: collectBodycommerceSettingsIndex(),
     });
-  } else if (additionalNavItems && additionalNavItems.length > 0) {
+  }
+
+  if (!pluginConfig?.slug && additionalNavItems && additionalNavItems.length > 0) {
     // Legacy: additionalNavItems without pluginConfig
     // Register each nav item as a plugin
     additionalNavItems.forEach(item => {
@@ -154,6 +236,16 @@ function SettingsApp({ children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [currentSection, setCurrentSection] = useState(null);
+
+  const applyHubRouteFromHash = useCallback(() => {
+    const { page, section, shouldRedirect, redirectTo } = parseHubHashFromLocation();
+    if (shouldRedirect && redirectTo) {
+      window.location.hash = `#${redirectTo}`;
+      return;
+    }
+    setCurrentPage(page || 'dashboard');
+    setCurrentSection(section);
+  }, []);
   
   // Subscribe to registry changes
   const [registeredPlugins, setRegisteredPlugins] = useState(() => registry.getPlugins());
@@ -168,13 +260,17 @@ function SettingsApp({ children }) {
     return unsubscribe;
   }, [registry]);
 
-  // Build nav items from registry (only plugins with pages)
+  // Build nav items from registry (plugins with pages or an external pages bundle).
   const navItems = useMemo(() => {
     const pluginNavItems = registeredPlugins
-      .filter(plugin => plugin.pages && Object.keys(plugin.pages).length > 0)
+      .filter((plugin) => {
+        const hasPages = plugin.pages && Object.keys(plugin.pages).length > 0;
+        const hasBundle = Boolean(plugin.scriptUrl);
+        return hasPages || hasBundle;
+      })
       .map(plugin => ({
         label: plugin.label,
-        url: `#${plugin.slug}`,
+        url: `#${resolveHubHashRoute(plugin.slug)}`,
         key: plugin.slug,
       }));
 
@@ -196,19 +292,17 @@ function SettingsApp({ children }) {
 
   // Hash-based routing with scoped section: #<page>/<section>
   useEffect(() => {
-    function onHashChange() {
-      const raw = (typeof window !== 'undefined' ? window.location.hash : '').slice(1); // remove '#'
-      const [page, ...rest] = (raw || '').split('/');
-      const section = rest.length ? rest.join('/') : null;
-      setCurrentPage(page || 'dashboard');
-      setCurrentSection(section);
-    }
-    if (typeof window !== 'undefined') {
-      window.addEventListener('hashchange', onHashChange);
-      onHashChange();
-      return () => window.removeEventListener('hashchange', onHashChange);
-    }
-  }, []);
+    if (typeof window === 'undefined') return undefined;
+    const onHashChange = () => applyHubRouteFromHash();
+    window.addEventListener('hashchange', onHashChange);
+    onHashChange();
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [applyHubRouteFromHash]);
+
+  // Re-resolve content when a sibling pages bundle registers after first paint.
+  useEffect(() => {
+    applyHubRouteFromHash();
+  }, [registeredPlugins, applyHubRouteFromHash]);
 
   // Resolve what to render (main content) and pass currentSection down
   const MainResolved = useMemo(() => {
@@ -223,6 +317,13 @@ function SettingsApp({ children }) {
     // Try registry first (runtime-registered plugins)
     const registryPage = registry.getPage(currentPage);
     if (registryPage) return registryPage;
+
+    const pluginEntry = registry.getPlugin(currentPage);
+    if (pluginEntry?.scriptUrl) {
+      return (props) => (
+        <PendingPluginPage slug={currentPage} label={pluginEntry.label} {...props} />
+      );
+    }
     
     // Fallback to bundled pages (legacy / single-plugin mode)
     const bundledPage = bundledPages[currentPage];
@@ -233,12 +334,19 @@ function SettingsApp({ children }) {
 
   const handleTopNavClick = useCallback((e, url) => {
     e.preventDefault();
-    if (typeof window !== 'undefined') {
-      // top-level nav should reset any sub-section
-      const page = url.replace('#', '');
-      window.location.hash = `#${page}`;
+    if (typeof window === 'undefined') return;
+
+    const page = url.replace('#', '').split('/')[0];
+    const hashRoute = resolveHubHashRoute(page);
+    const newHash = `#${hashRoute}`;
+
+    if (window.location.hash === newHash) {
+      applyHubRouteFromHash();
+      return;
     }
-  }, []);
+
+    window.location.hash = newHash;
+  }, [applyHubRouteFromHash]);
 
   // Mobile sidebar content: nav links for use when hamburger is opened (lg and below).
   // Receives close() from StackedLayout so drawer closes when a link is clicked.

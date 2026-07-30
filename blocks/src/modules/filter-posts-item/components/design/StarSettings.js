@@ -36,7 +36,7 @@ export default function StarSettings({ attributes, setAttributes }) {
                 onReset={resetSettings}
             />
             {applyFilters(
-                'daf_fpi_productrating_start_settings_controls',
+                'divi_ajax_filter_fpi_productrating_start_settings_controls',
                 null,
                 {
                     setAttributes,

@@ -76,6 +76,10 @@
             "type": "string",
             "default": "first_open"
         },
+        "stockVisibilityMode": {
+            "type": "string",
+            "default": "inherit"
+        },
         "toggleSlideElementID": {
             "type": "string",
             "default": "slide-filter"
@@ -117,6 +121,10 @@
             "default": "0px"
         },
         "toggle": {
+            "type": "boolean",
+            "default": false
+        },
+        "toggleIncludeTablet": {
             "type": "boolean",
             "default": false
         },

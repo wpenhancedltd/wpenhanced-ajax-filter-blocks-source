@@ -1,9 +1,18 @@
 // common/fieldsets/input-fieldset.jsx
 import React, { useEffect, useMemo, useRef } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
+
+/** Wrapper when a prefix/suffix is shown — no box border (unit is shown as plain text beside the value). */
+const ADDON_WRAPPER_CLASSES = 'flex items-center gap-2'
+
+const ADDON_INPUT_CLASSES =
+  'block min-w-0 grow border-0 bg-transparent py-0 text-base text-gray-900 shadow-none outline-none ring-0 placeholder:text-gray-400 focus:border-0 focus:outline-none focus:ring-0 sm:text-sm/6 dark:bg-transparent dark:text-white dark:placeholder:text-neutral-500 [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none'
+
+const ADDON_AFFIX_CLASSES =
+  'shrink-0 select-none text-sm text-gray-500 dark:text-neutral-400'
 
 /**
  * InputFieldset (context-aware)
@@ -100,7 +109,7 @@ export function InputFieldset({
         {label && (
           <Label htmlFor={id}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
         {optional && (
@@ -110,15 +119,11 @@ export function InputFieldset({
         )}
       </div>
 
-      {description && <Description>{description}</Description>}
-
       <div className="mt-2 max-w-lg">
         {(inputPrefix || inputSuffix) ? (
-          <div className="flex items-center rounded-md bg-white px-3 outline outline-1 -outline-offset-1 outline-gray-300 focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-indigo-600 dark:bg-neutral-900 dark:outline-neutral-700">
+          <div className={ADDON_WRAPPER_CLASSES}>
             {inputPrefix && (
-              <div className="shrink-0 select-none text-base text-gray-500 dark:text-neutral-400 sm:text-sm/6">
-                {inputPrefix}
-              </div>
+              <span className={ADDON_AFFIX_CLASSES}>{inputPrefix}</span>
             )}
 
             <input
@@ -130,21 +135,17 @@ export function InputFieldset({
               placeholder={placeholder}
               aria-describedby={optional ? `${id}-optional` : undefined}
               disabled={disabledAll}
-              className={`block min-w-0 grow py-1.5 !pl-1 pr-3 text-base text-gray-900 placeholder:text-gray-400 focus:outline focus:outline-0 sm:text-sm/6 bg-transparent dark:text-white dark:placeholder:text-neutral-500 ${
-                type === 'url'
-                  ? '!border-0 !outline-none !shadow-none !focus:ring-0 !focus:border-0 dark:!bg-neutral-900'
-                  : ''
-              }`}
+              className={ADDON_INPUT_CLASSES}
               {...inputProps}
             />
 
             {inputSuffix && (
-              <div
+              <span
                 id={type === 'price' ? `${id}-currency` : undefined}
-                className="shrink-0 select-none text-base text-gray-500 dark:text-neutral-400 sm:text-sm/6"
+                className={ADDON_AFFIX_CLASSES}
               >
                 {inputSuffix}
-              </div>
+              </span>
             )}
           </div>
         ) : (

@@ -1,10 +1,12 @@
+import { dafEnsureLoopScopeId } from './common/loop-scope.js';
+
 jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined" error
 
 	var infinite_loadmore_started = false;
 	var infinite_page_end = false;
 	
 	// Initialize debug flag - check URL parameter, localStorage, or window variable
-	var dafDebug = !!(window.DE_DAF_DEBUG || (typeof localStorage !== 'undefined' && localStorage.getItem('daf_debug') === '1') || (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('daf_debug=1') !== -1));
+	var dafDebug = !!(window.DE_DAF_DEBUG || (typeof localStorage !== 'undefined' && localStorage.getItem('divi_ajax_filter_debug') === '1') || (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('divi_ajax_filter_debug=1') !== -1));
 	
 	// Re-check window.DE_DAF_DEBUG after DOM is ready
 	if (typeof jQuery !== 'undefined') {
@@ -66,7 +68,7 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 		if (!s) {
 			return $();
 		}
-		var parsed = $.parseHTML(s, document, true);
+		var parsed = $.parseHTML(s, document, false);
 		if (!parsed || !parsed.length) {
 			return $();
 		}
@@ -110,6 +112,66 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 		}
 
 		return normalized;
+	}
+
+	/**
+	 * Collect post IDs currently shown in a loop.
+	 * Uses descendant .find() (not only direct children) so wrappers like
+	 * .bc-link-whole-grid-card around .dmach-grid-item still yield IDs.
+	 * Without these IDs, loadmore falls back to OFFSET pagination — which
+	 * duplicates posts when orderby is RAND().
+	 */
+	function dafCollectDisplayedPostIds($root) {
+		var ids = [];
+		if (!$root || !$root.length) {
+			return ids;
+		}
+
+		var pushId = function (num) {
+			if (!isNaN(num) && num > 0 && ids.indexOf(num) === -1) {
+				ids.push(num);
+			}
+		};
+
+		var parseCandidate = function (raw) {
+			if (!raw) {
+				return;
+			}
+			pushId(parseInt(String(raw).replace(/^(post-|product-)/i, ''), 10));
+		};
+
+		// Same selectors as dafGetVisiblePostIds in divi-filter.js.
+		$root.find('.grid-col.dmach-grid-item[data-id], .dmach-grid-item[data-id], li.product[data-id]').each(function () {
+			parseCandidate($(this).attr('data-id'));
+		});
+
+		if (ids.length) {
+			return ids;
+		}
+
+		// Broader attribute / class scan for custom templates.
+		$root.find('[data-id], [data-product_id], [data-post-id]').each(function () {
+			var $el = $(this);
+			parseCandidate($el.attr('data-id'));
+			parseCandidate($el.attr('data-product_id'));
+			parseCandidate($el.attr('data-post-id'));
+		});
+
+		if (ids.length) {
+			return ids;
+		}
+
+		$root.find('[class*="post_id_"], [class*="post-"], [class*="product-"]').each(function () {
+			var classMatches = ($(this).attr('class') || '').match(/\b(?:post|product)(?:-|_id_)(\d+)\b/g);
+			if (!classMatches || !classMatches.length) {
+				return;
+			}
+			for (var i = 0; i < classMatches.length; i++) {
+				pushId(parseInt(classMatches[i].replace(/[^\d]/g, ''), 10));
+			}
+		});
+
+		return ids;
 	}
 	
 	function post_load_more(e, $loop=null, callback=null) {
@@ -167,7 +229,7 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 			module_current_page = parseInt($module_featured_posts.attr("data-current-page"), 10),
 			module_max_page = parseInt($module_featured_posts.attr("data-max-page"), 10),
 			post_var = $module_featured_posts.attr("data-filter-var"),
-			loadmore_icon = $module_featured_posts.find(".divi-loadmore").attr("data-icon"),
+			loadmore_icon = $module_featured_posts.find(".dmach-loadmore, .divi-loadmore").first().attr("data-icon"),
 			has_map = $module_featured_posts.attr("data-has-map"),
 			hide_marker_label = $module_featured_posts.attr("data-hide-marker-label"),
 			map_selector = $module_featured_posts.attr("data-map-selector"),
@@ -229,6 +291,8 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 			excludePosts = storedExclude.slice();
 		}
 
+		var dafLoadmoreScopeId = dafEnsureLoopScopeId($module_featured_posts);
+
 		var $container = findLoopContainer($module_featured_posts);
 		if (!$container.length) {
 			$container = findLoopContainer(button.closest('.filtered-posts-cont'));
@@ -239,40 +303,21 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 
 		// On the first loadmore after page load or filter reset, scan the DOM to seed
 		// the list. Subsequent clicks reuse the persistent list (grown via returned_post_ids).
-		if (isFirstLoadmore && $container.length) {
+		if (isFirstLoadmore) {
 			excludePosts = [];
-			$container.children().each(function () {
-				var $el = $(this);
-				var idCandidates = [
-					$el.attr('data-id'),
-					$el.attr('data-product_id'),
-					$el.attr('data-post-id'),
-					$el.attr('id')
-				];
+			var $scanRoot = $container.length ? $container : $module_featured_posts;
+			excludePosts = dafCollectDisplayedPostIds($scanRoot);
 
-				var i;
-				for (i = 0; i < idCandidates.length; i++) {
-					var raw = idCandidates[i];
-					if (!raw) {
-						continue;
-					}
-					var num = parseInt(String(raw).replace(/^(post-|product-)/i, ''), 10);
-					if (!isNaN(num) && num > 0 && excludePosts.indexOf(num) === -1) {
-						excludePosts.push(num);
-					}
-				}
+			// Module-level scan if the grid container had no identifiable items
+			// (e.g. Link Whole Grid wraps cards so children lack data-id).
+			if (excludePosts.length === 0 && $module_featured_posts.length) {
+				excludePosts = dafCollectDisplayedPostIds($module_featured_posts);
+			}
 
-				// WordPress/Divi often stores item IDs as classes (e.g. post-123 / product-123 / post_id_123).
-				var classMatches = ($el.attr('class') || '').match(/\b(?:post|product)(?:-|_id_)(\d+)\b/g);
-				if (classMatches && classMatches.length) {
-					for (i = 0; i < classMatches.length; i++) {
-						var classNum = parseInt(classMatches[i].replace(/[^\d]/g, ''), 10);
-						if (!isNaN(classNum) && classNum > 0 && excludePosts.indexOf(classNum) === -1) {
-							excludePosts.push(classNum);
-						}
-					}
-				}
-			});
+			// Shared helper from divi-filter.js when both scripts are loaded.
+			if (excludePosts.length === 0 && typeof window.dafGetVisiblePostIds === 'function') {
+				excludePosts = window.dafGetVisiblePostIds($module_featured_posts) || [];
+			}
 
 			// When the DOM scan finds no IDs (e.g. custom templates without post-NNN
 			// classes or data-id attributes), fall back to IDs seeded by the filter
@@ -283,12 +328,22 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 			}
 
 			$module_featured_posts.data('dafExcludeIds', excludePosts.slice());
+
+			if (dafDebug) {
+				dafLog('state', 'exclude-list', 'First loadmore exclude seed:', {
+					excludeCount: excludePosts.length,
+					excludeSample: excludePosts.slice(0, 12),
+					sortorder: sortorder,
+					usedContainer: !!$container.length
+				});
+			}
 		}
 
 		var data = {
 			
 			'security': loadmore_ajax_object.security,
 			'query': post_var,
+			'daf_loadmore_scope_id': dafLoadmoreScopeId,
 			'page': module_current_page,
 			'exclude_posts': excludePosts.length ? excludePosts.join(',') : '',
 			'layoutid': layoutid,
@@ -334,6 +389,10 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 			} else {
 				data.woocs_currency = woocs_curr;
 			}
+		}
+
+		if (typeof loadmore_ajax_object !== 'undefined' && loadmore_ajax_object.wholesale_role) {
+			data.wholesale_role = loadmore_ajax_object.wholesale_role;
 		}
         
         if ( $module_featured_posts.attr('data-groupping-taxonomy') ) {
@@ -478,21 +537,32 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 
 				// Merge server-returned post IDs into the persistent exclude list so
 				// the next loadmore request excludes ALL previously loaded posts.
+				var currentExclude = $module_featured_posts.data('dafExcludeIds') || [];
 				if (data.returned_post_ids && Array.isArray(data.returned_post_ids)) {
-					var currentExclude = $module_featured_posts.data('dafExcludeIds') || [];
 					for (var ri = 0; ri < data.returned_post_ids.length; ri++) {
 						var rid = parseInt(data.returned_post_ids[ri], 10);
 						if (!isNaN(rid) && rid > 0 && currentExclude.indexOf(rid) === -1) {
 							currentExclude.push(rid);
 						}
 					}
-					$module_featured_posts.data('dafExcludeIds', currentExclude);
-					if (dafDebug) {
-						dafLog('state', 'exclude-list', 'Updated persistent exclude list:', {
-							newIds: data.returned_post_ids.length,
-							totalExcluded: currentExclude.length
-						});
+				}
+				// Re-scan the live grid so nested wrappers / missing returned_post_ids
+				// still accumulate every visible ID for the next request.
+				var visibleAfter = dafCollectDisplayedPostIds(
+					$appendContainer && $appendContainer.length ? $appendContainer : $module_featured_posts
+				);
+				for (var vi = 0; vi < visibleAfter.length; vi++) {
+					if (currentExclude.indexOf(visibleAfter[vi]) === -1) {
+						currentExclude.push(visibleAfter[vi]);
 					}
+				}
+				$module_featured_posts.data('dafExcludeIds', currentExclude);
+				if (dafDebug) {
+					dafLog('state', 'exclude-list', 'Updated persistent exclude list:', {
+						newIds: data.returned_post_ids && Array.isArray(data.returned_post_ids) ? data.returned_post_ids.length : 0,
+						visibleAfter: visibleAfter.length,
+						totalExcluded: currentExclude.length
+					});
 				}
 
 					// Append new CSS for loaded posts (don't remove existing styles - loadmore appends posts, so styles must accumulate)
@@ -509,19 +579,36 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 
 					var filter_post_container = button.parent();
 
+					// Result count often lives as a *sibling* of .filtered-posts-cont (e.g. top count before the
+					// grid, load-more button after). button.parent().find() only sees descendants, so it missed
+					// .woocommerce-result-count / .divi-filter-result-count and the label never updated after load more.
 					if (data.bc_result_count) {
-					    if (button.parent().find('.divi-filter-result-count').length > 0) {
-					        // Update your custom counter
-					         button.parent().find('.divi-filter-result-count')
-					            .text(data.bc_result_count);
-					    } else if (button.parent().find('.woocommerce-result-count').length > 0) {
-					        // Update WooCommerce native counter
-					        if (filter_post_container.find('.divi-filter-result-count').length > 0) {
+						var $resultCountTargets = $();
+						var $fpcForCount = $module_featured_posts.closest('.filtered-posts-cont');
+						if ($fpcForCount.length) {
+							$resultCountTargets = $resultCountTargets.add(
+								$fpcForCount.siblings('.divi-filter-result-count, .woocommerce-result-count')
+							);
+							if (!$resultCountTargets.length && $fpcForCount.parent().length) {
+								$resultCountTargets = $fpcForCount.parent().children('.divi-filter-result-count, .woocommerce-result-count');
+							}
+						}
+						if (!$resultCountTargets.length) {
+							$resultCountTargets = filter_post_container.find('.divi-filter-result-count, .woocommerce-result-count');
+						}
+						if ($resultCountTargets.length) {
+							if ($resultCountTargets.filter('.woocommerce-result-count').length > 0 && filter_post_container.find('.divi-filter-result-count').length > 0) {
 								filter_post_container.find('.divi-filter-result-count').remove();
 							}
-					        button.parent().find('.woocommerce-result-count')
-					            .html(data.bc_result_count);
-					    }
+							$resultCountTargets.each(function () {
+								var $el = $(this);
+								if ($el.hasClass('woocommerce-result-count')) {
+									$el.html(data.bc_result_count);
+								} else {
+									$el.text(data.bc_result_count);
+								}
+							});
+						}
 					}
 
 					//button.parent().find('.divi-filter-archive-loop').append(data.after_post);
@@ -594,18 +681,6 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 
 						filter_post_container.append($afterPostWrap.contents());
 					}
-					if (typeof dafRunInlineJs === 'function') {
-						dafRunInlineJs(data.inline_js);
-					} else if (data.inline_js && typeof data.inline_js === 'string') {
-						try {
-							jQuery.globalEval(data.inline_js);
-						} catch (err) {
-							if (window.console && typeof window.console.warn === 'function') {
-								window.console.warn('DAF loadmore inline_js fallback failed', err);
-							}
-						}
-					}
-
 					jQuery(".single_add_to_cart_button").addClass("ajax_add_to_cart");
 
 					if ("undefined" !== typeof ajax_disabled_products_class) {
@@ -634,45 +709,41 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 					}
 					// same_height_cards();
 
-					if ($module_featured_posts.find(".grid-col").find(".gallery_vars").length > 0) {
-						var gallery_vars = $module_featured_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_vars");
-						var gallery_type = $module_featured_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_type");
-						gallery_vars = gallery_vars.replace(/,\s*$/, "");
-						gallery_vars = gallery_vars.replace(/,/g, ", ");
-						gallery_vars = gallery_vars.replace(/'/g, '"');
-						gallery_vars = '{' + gallery_vars + '}';
-
-						gallery_vars = JSON.parse(gallery_vars);
-
-						jQuery('.et_pb_de_mach_acf_slider_containter').each(function (i, obj) {
-							if (jQuery(this).hasClass('slick-initialized')) {
-								jQuery(this).slick('unslick');
-							}
-							jQuery(this).slick(gallery_vars);
-						});
-
-						if (gallery_type === 'gallery') {
-							var gallery_nav_vars = $module_featured_posts.find(".grid-col").find(".gallery_vars").attr("data-gallery_nav");
-							gallery_nav_vars = gallery_nav_vars.replace(/,\s*$/, "");
-							gallery_nav_vars = gallery_nav_vars.replace(/,/g, ", ");
-							gallery_nav_vars = gallery_nav_vars.replace(/'/g, '"');
-							gallery_nav_vars = '{' + gallery_nav_vars + '}';
-
-							gallery_nav_vars = JSON.parse(gallery_nav_vars);
-							gallery_nav_vars.asNavFor = '.et_pb_de_mach_acf_slider_containter';
-							gallery_nav_vars.focusOnSelect = true;
-							jQuery('.et_pb_de_mach_acf_slider_containter_nav').each(function (i, obj) {
-								if (jQuery(this).hasClass('slick-initialized')) {
-									jQuery(this).slick('unslick');
+					var dafFinalizeLoadmoreScripts = function() {
+						if (typeof dafRunInlineJs === 'function') {
+							dafRunInlineJs(data.inline_js);
+						} else if (data.inline_js && typeof data.inline_js === 'string') {
+							try {
+								jQuery.globalEval(data.inline_js);
+							} catch (inlineErr) {
+								if (window.console && typeof window.console.warn === 'function') {
+									window.console.warn('DAF loadmore inline_js fallback failed', inlineErr);
 								}
-								jQuery(this).slick(gallery_nav_vars);
-							});
+							}
 						}
+						if (window.dafInitMachGallerySliders) {
+							window.dafInitMachGallerySliders($module_featured_posts);
+						}
+					};
 
+					var needsSlick = $module_featured_posts.find('.gallery_vars').length > 0
+						|| (data.inline_js && typeof data.inline_js === 'string' && (
+							data.inline_js.indexOf('de_mach_gallery_slick_init') !== -1
+							|| data.inline_js.indexOf('.slick(') !== -1
+						));
+
+					if (needsSlick && window.dafEnsureSlick) {
+						window.dafEnsureSlick(dafFinalizeLoadmoreScripts);
+					} else {
+						dafFinalizeLoadmoreScripts();
 					}
 
 					// Initialize Divi map modules in newly loaded posts (ACF map fields, etc.)
-					if (typeof et_pb_map_init === "function") {
+					if (typeof et_pb_map_init === "function"
+						&& typeof google !== 'undefined'
+						&& google.maps
+						&& google.maps.event
+						&& typeof google.maps.event.addDomListener === 'function') {
 						new_posts.find('.et_pb_map_container').each(function() {
 							et_pb_map_init(jQuery(this));
 						});
@@ -687,9 +758,9 @@ jQuery(function ($) { // use jQuery code inside this to avoid "$ is not defined"
 				            var map_obj = jQuery(this).data('map');
 				            var custom_marker_icon;
 				            if ( typeof map_icon !== 'undefined' && map_icon !== '' )  {
-				              custom_marker_icon = {
-				                url: map_icon,
-				              }
+				              custom_marker_icon = (typeof window.dafBuildCustomMarkerIcon === 'function')
+				                ? window.dafBuildCustomMarkerIcon(map_icon)
+				                : { url: map_icon };
 				            }
 
 				            for (let i = 0; i < markers.length; i++) {

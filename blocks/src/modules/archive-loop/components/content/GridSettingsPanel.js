@@ -106,7 +106,7 @@ export default function GridSettingsPanel({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_al_grid_style_control',
+                'divi_ajax_filter_al_grid_style_control',
                 <SelectControl
                     value={gridStyle}
                     options={[

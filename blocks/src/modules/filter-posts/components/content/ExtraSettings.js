@@ -63,7 +63,7 @@ export default function ExtraSettings({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Scroll to section after Ajax update',
@@ -89,7 +89,7 @@ export default function ExtraSettings({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fp_scroll_to_section_control',
+                        'divi_ajax_filter_fp_scroll_to_section_control',
                         <ToggleControl
                             checked={false}
                             disabled={true}
@@ -101,7 +101,7 @@ export default function ExtraSettings({
             </Flex>
 
             {scroll &&
-                applyFilters('daf_fp_scroll_to_section_settings', null, {
+                applyFilters('divi_ajax_filter_fp_scroll_to_section_settings', null, {
                     scrollDevice,
                     scrollSection,
                     scrollFineTune,

@@ -60,7 +60,7 @@ export default function MainSetting({
         : filterOptions;
 
     const selectOptions = applyFilters(
-        'daf_fpi_main_filter_control',
+        'divi_ajax_filter_fpi_main_filter_control',
         Object.entries(filteredFilterOptions).map(([value, { label }]) => ({
             value: proFilters.includes(value) ? `filter_pro` : value,
             label: proFilters.includes(value) ? `${label} [PRO]` : label,
@@ -211,7 +211,7 @@ export default function MainSetting({
                 </>
             )}
 
-            {applyFilters('daf_fpi_main_filter_post_type_control', null, {
+            {applyFilters('divi_ajax_filter_fpi_main_filter_post_type_control', null, {
                 filter,
                 filterPostTypes,
                 fetchedPostTypes,
@@ -250,7 +250,7 @@ export default function MainSetting({
                 </>
             )}
 
-            {applyFilters('daf_fpi_main_filter_acf_control', null, {
+            {applyFilters('divi_ajax_filter_fpi_main_filter_acf_control', null, {
                 filter,
                 filterAcf,
                 fetchedACFFields,

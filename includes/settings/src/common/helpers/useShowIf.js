@@ -1,5 +1,5 @@
 // useShowIf.js
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useSettingsForm } from './settings-form-context'
 
 const getIn = (obj, path) => {
@@ -14,7 +14,7 @@ export function useShowIf(showIf) {
   const deps = useMemo(() => Array.from(extractDeps(showIf)), [showIf])
   const depSnapshot = JSON.stringify(deps.map(d => getIn(values, d)))
 
-  return useMemo(() => evaluate(showIf, values), [showIf, depSnapshot])
+  return useMemo(() => evaluateShowIf(showIf, values), [showIf, depSnapshot])
 }
 
 /** Collect field ids referenced by the rule so we can memoize efficiently */
@@ -43,21 +43,33 @@ function extractDeps(rule, set = new Set()) {
   return set
 }
 
-/** Evaluate rule recursively */
-function evaluate(rule, values) {
+/** Evaluate rule recursively (usable outside React hooks). */
+export function evaluateShowIf(rule, values) {
   if (!rule) return true
   if (typeof rule === 'function') return !!rule(values)
-  if (Array.isArray(rule)) return rule.every(r => evaluate(r, values)) // default AND
+  if (Array.isArray(rule)) return rule.every((r) => evaluateShowIf(r, values)) // default AND
 
   if (typeof rule === 'object') {
-    if (rule.all) return rule.all.every(r => evaluate(r, values))
-    if (rule.any) return rule.any.some(r => evaluate(r, values))
-    if (rule.not) return !evaluate(rule.not, values)
+    if (rule.all) return rule.all.every((r) => evaluateShowIf(r, values))
+    if (rule.any) return rule.any.some((r) => evaluateShowIf(r, values))
+    if (rule.not) return !evaluateShowIf(rule.not, values)
 
     // Comparison rule
     if (rule.field) {
       const v = getIn(values, rule.field)
-      if ('eq' in rule) return v === rule.eq
+      if (rule.layoutEmpty) {
+        return (
+          v == null
+          || v === ''
+          || v === false
+          || v === 0
+          || v === '0'
+        )
+      }
+      if ('eq' in rule) {
+        // Classic selects may store '0'/'1' as strings or numbers (e.g. minicart_activate HOVER/CLICK).
+        return String(v ?? '') === String(rule.eq)
+      }
       if ('ne' in rule) return v !== rule.ne
       if ('gt' in rule) return v > rule.gt
       if ('gte' in rule) return v >= rule.gte
@@ -78,16 +90,15 @@ function evaluate(rule, values) {
     return Object.entries(rule).every(([k, expected]) => {
       const v = getIn(values, k)
       if (Array.isArray(expected)) return expected.includes(v)
-      
+
       // Handle boolean expected values with truthy/falsy comparison
-      // This handles cases where DB stores 'on'/'' but showIf uses true/false
       if (expected === true) {
         return v === true || v === 'on' || v === 1 || v === '1'
       }
       if (expected === false) {
         return v === false || v === '' || v === 0 || v === '0' || v === null || v === undefined
       }
-      
+
       return v === expected
     })
   }

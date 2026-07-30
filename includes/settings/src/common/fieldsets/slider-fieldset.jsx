@@ -1,7 +1,7 @@
 // common/fieldsets/slider-fieldset.jsx
 import React, { useEffect, useMemo, useRef } from 'react'
 import * as RadixSlider from '@radix-ui/react-slider'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
@@ -108,10 +108,9 @@ export function SliderFieldset({
       {label && (
         <Label htmlFor={id}>
           {label}
-          <HelpModal label={label} help={help} />
+          <HelpModal label={label} help={help} description={description} />
         </Label>
       )}
-      {description && <Description>{description}</Description>}
 
       <div className="flex items-center gap-3 mt-2 max-w-lg">
         <div className="flex-1">

@@ -83,7 +83,7 @@ if ( ! function_exists( 'daf_normalize_spacing_value' ) ) {
 
 if ( ! function_exists( 'validate_fpi_render_filter_post_type' ) ) {
     function validate_fpi_render_filter_post_type( $filter ) {
-        $allowed = array(  'category',  'tags', 'search', 'taxonomy', 'custom_meta', 'productattr', 'stock_status', 'productprice', 'productweight' );
+        $allowed = array( 'category', 'tags', 'search', 'taxonomy', 'custom_meta', 'published_date', 'productattr', 'stock_status', 'productprice', 'productweight' );
 
         if ( in_array( $filter, $allowed, true ) ) {
             return $filter;
@@ -272,6 +272,7 @@ if ( ! function_exists( 'daf_filterpostsitem_classnames' ) ) {
         $hide_module_for_empty = $attrs['hideFilterWhenEmpty'] ? 'on' : 'off';
 		$filter_limit = apply_filters('daf_filter_posts_item_render_radio_limit_height', 'off', $attrs['radioLimitHeight']);
         $radio_style = apply_filters('daf_filter_posts_item_render_radio_appearance', 'normal', $attrs['radioApperance']);
+        $acf_filter_type_for_limit = $attrs['filterType'] ?? 'select';
         $swatch_name_position = $attrs['swatchNamePosition'] ?? 'above';
         $swatch_alignment = $attrs['swatchAlignment'] ?? 'left';
 
@@ -328,7 +329,7 @@ if ( ! function_exists( 'daf_filterpostsitem_classnames' ) ) {
             $classes[] = 'deselect_radio';
         }
 
-        if (apply_filters('daf_filter_posts_item_render_filter_limit_condition', false, $filter_limit) && $radio_style != 'select') {
+        if (apply_filters('daf_filter_posts_item_render_filter_limit_condition', false, $filter_limit) && $acf_filter_type_for_limit === 'radio' && $radio_style != 'select') {
             $classes[] = 'limit_filters';
         }
 
@@ -345,6 +346,13 @@ if ( ! function_exists( 'daf_filterpostsitem_classnames' ) ) {
 }
 
 $block_id = $attributes['blockSelectorId'] ?? '';
+global $post;
+$daf_gb_wpml_post_id = 0;
+if ( isset( $block->context['postId'] ) ) {
+	$daf_gb_wpml_post_id = (int) $block->context['postId'];
+} elseif ( isset( $post ) && $post && isset( $post->ID ) ) {
+	$daf_gb_wpml_post_id = (int) $post->ID;
+}
 $adminLabel = trim($attributes["adminLabel"] ?? '') ?: '';
 $filter_post_type = apply_filters('daf_filter_posts_item_render_filter_post_type', validate_fpi_render_filter_post_type($attributes["filter"]), $attributes["filter"] ?? 'category');
 $radio_show_empty = $attributes["showEmptyOptions"] ? 'on' : 'off';
@@ -379,12 +387,20 @@ $radio_show_count = $attributes["filterCountEnable"] ? 'on' : 'off';
 $search_placeholder = trim($attributes["searchPlaceholder"] ?? '') ?: '';
 $typing_delay = $attributes['searchTypingDelay'] ?? 0;
 $is_number_input = $attributes['searchMakeNumber'] ? 'on' : 'off';
+$browser_autocomplete = ! empty( $attributes['searchBrowserAutocomplete'] ) ? 'on' : 'off';
 
 /* SELECT SETTINGS */
 $select_placeholder = trim($attributes["selectFirstOptionText"] ?? '') ?: '&#45;&#45; Select Option &#45;&#45;';
 $select2 = $attributes["selectEnableSelect2"] ? 'on' : 'off';
 
 /* SWATCH SETTINGS */
+if ( ! empty( $attributes['swatches'] ) && function_exists( 'de_daf_wpml_translate_options_json' ) && class_exists( 'DE_DAF_WPML_String_Keys' ) ) {
+	$attributes['swatches'] = de_daf_wpml_translate_options_json(
+		'Divi Ajax Filter - Filter Posts Item',
+		DE_DAF_WPML_String_Keys::name( 'gb-filter-posts-item', $daf_gb_wpml_post_id, $block_id, 'swatches' ),
+		$attributes['swatches']
+	);
+}
 $swatchSettings = $attributes["swatches"];
 
 /* RANGE SETTINGS */
@@ -434,6 +450,7 @@ $radio_all_hide = $attributes["radioHideAll"] ? 'on' : 'off';
 $radio_style = apply_filters('daf_filter_posts_item_render_radio_appearance', 'normal', $attributes["radioApperance"]);
 $radio_all_text = trim($attributes["radioAllLabel"] ?? '') ?: 'All';
 $filter_condition = $attributes["multipleRelation"] ?? 'or';
+$deselect_parent_on_child = !empty( $attributes["deselectParentOnChild"] ) ? 'on' : 'off';
 $filter_limit = apply_filters('daf_filter_posts_item_render_radio_limit_height_enable', 'off', $attributes["radioLimitHeight"]);
 $filter_limit_height = apply_filters('daf_filter_posts_item_render_radio_limit_height_value', '200', $attributes["radioMaxHeight"]);
 $filter_limit_show_more_text = apply_filters('daf_filter_posts_item_render_radio_limit_show_more_text', 'Show More', $attributes["radioMoreText"]);
@@ -661,6 +678,7 @@ $taxonomySettings["subCatIndent"]["desktop"]["value"] = $attributes["filterTaxon
 $taxonomySettings["subCatPrefix"]["desktop"]["value"] = trim($attributes["filterTaxonomySubCatPrefix"] ?? '') ?: '--';
 $taxonomySettings["disableParentFilter"]["desktop"]["value"] = $attributes['filterTaxonomyDisableParentFilter'] ? 'on' : 'off';
 $selectSettings["enableSelect2"]["desktop"]["value"] = $attributes["selectEnableSelect2"] ? 'on' : 'off';
+$selectSettings["selectDisplayMode"]["desktop"]["value"] = ( ! empty( $attributes['selectDisplayMode'] ) && 'multiselect' === $attributes['selectDisplayMode'] ) ? 'multiselect' : 'single';
 $radioSettings["diviStyle"]["desktop"]["value"] = $attributes["radioDiviStyle"] ?? 'radio';
 $taxonomySettings["subCatEnableAll"]["desktop"]["value"] = $attributes["filterTaxonomySubCatEnableAll"] ? 'on' : 'off';
 $swatchSettings = [];
@@ -903,6 +921,54 @@ if ( ! empty( $radioCheckedFontStyles['strikethrough'] ) ) {
 
 /* End of getting variables */
 
+if ( function_exists( 'de_daf_wpml_register_and_translate' ) && class_exists( 'DE_DAF_WPML_String_Keys' ) ) {
+	$daf_fpi_ctx = 'Divi Ajax Filter - Filter Posts Item';
+	$daf_fpi_n   = function ( $suffix ) use ( $daf_gb_wpml_post_id, $block_id ) {
+		return DE_DAF_WPML_String_Keys::name( 'gb-filter-posts-item', $daf_gb_wpml_post_id, $block_id, $suffix );
+	};
+	if ( '' !== trim( (string) $custom_label ) ) {
+		$custom_label = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'customLabel' ), $custom_label );
+	}
+	if ( '' !== trim( (string) $field_title ) ) {
+		$field_title = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'conditionalTitle' ), $field_title );
+	}
+	if ( '' !== trim( (string) $search_placeholder ) ) {
+		$search_placeholder = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'searchPlaceholder' ), $search_placeholder );
+	}
+	if ( '' !== trim( (string) $select_placeholder ) ) {
+		$select_placeholder = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'selectFirstOptionText' ), $select_placeholder );
+	}
+	if ( '' !== trim( (string) $range_prefix ) ) {
+		$range_prefix = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'rangePrefixText' ), $range_prefix );
+	}
+	if ( '' !== trim( (string) $range_postfix ) ) {
+		$range_postfix = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'rangeSuffixText' ), $range_postfix );
+	}
+	if ( '' !== trim( (string) $range_prettify_separator ) ) {
+		$range_prettify_separator = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'rangePrettifySeparator' ), $range_prettify_separator );
+	}
+	$radio_all_text = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'radioAllLabel' ), $radio_all_text );
+	$filter_limit_show_more_text = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'radioMoreText' ), $filter_limit_show_more_text );
+	$filter_limit_show_less_text = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'radioLessText' ), $filter_limit_show_less_text );
+	if ( '' !== trim( (string) $cat_sub_prefix ) ) {
+		$cat_sub_prefix = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'filterTaxonomySubCatPrefix' ), $cat_sub_prefix );
+	}
+	if ( '' !== trim( (string) $acfMapDropdownValues ) ) {
+		$acfMapDropdownValues = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'filterAcfMapDropdownValues' ), $acfMapDropdownValues );
+	}
+	if ( '' !== trim( (string) $acfMapRadiusPlaceholder ) ) {
+		$acfMapRadiusPlaceholder = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'filterAcfMapRadiusPlaceholder' ), $acfMapRadiusPlaceholder );
+	}
+	$dp = trim( (string) ( $dateSettings['placeholder']['desktop']['value'] ?? '' ) );
+	if ( '' !== $dp ) {
+		$dateSettings['placeholder']['desktop']['value'] = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'datePlaceholder' ), $dp );
+	}
+	$acf_true_raw  = trim( (string) ( $acfSettings['trueText']['desktop']['value'] ?? '' ) ) ?: 'Yes';
+	$acf_false_raw = trim( (string) ( $acfSettings['falseText']['desktop']['value'] ?? '' ) ) ?: 'No';
+	$acfSettings['trueText']['desktop']['value']  = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'filterAcfTrueText' ), $acf_true_raw );
+	$acfSettings['falseText']['desktop']['value'] = de_daf_wpml_register_and_translate( $daf_fpi_ctx, $daf_fpi_n( 'filterAcfFalseText' ), $acf_false_raw );
+}
+
 if ($radio_show_empty == 'off' || $hide_empty_on_load_only == 'on') {
 	$radio_show_count = 'on';
 }
@@ -917,6 +983,7 @@ else {
 if ($sub_cat_indent_prefix !== 'prefix') {
 	$cat_sub_prefix = '';
 }
+$taxonomySettings['subCatPrefix']['desktop']['value'] = $cat_sub_prefix;
 
 global $divi_filter_removed_param;
 
@@ -1012,6 +1079,9 @@ ob_start();
 global $wp_query, $wpdb;
 $field_id = strtolower($field_id);
 
+$daf_fpi_post_for_wpml = ( isset( $daf_gb_wpml_post_id ) && (int) $daf_gb_wpml_post_id > 0 ) ? (int) $daf_gb_wpml_post_id : null;
+$daf_fpi_field_seg     = ( '' !== trim( (string) $field_id ) ) ? sanitize_key( (string) $field_id ) : 'item';
+
 $data_attribs = '';
 
 if ( $filter_post_type == 'category' || $filter_post_type == 'taxonomy' ) {
@@ -1036,11 +1106,19 @@ else {
 	$filter_condition = 'or';
 }
 
+$deselect_parent_attr = ( $radio_select == 'checkbox' && $deselect_parent_on_child == 'on' ) ? 'on' : 'off';
+
 if ( $categorizing_post_object == 'on' && $categorizing_taxonomy != 'none' && $all_for_taxonomy_categorizing == 'on' ) {
 	$data_attribs .= ' data-categorizing-taxonomy="' . esc_attr($categorizing_taxonomy) . '"';
 }
 
-if (apply_filters('daf_filter_posts_item_render_filter_limit_condition', false, $filter_limit)) {
+$should_limit_height = (
+	apply_filters('daf_filter_posts_item_render_filter_limit_condition', false, $filter_limit)
+	&& $acf_filter_type === 'radio'
+	&& $radio_style !== 'select'
+);
+
+if ( $should_limit_height ) {
 	$filter_limit_height = $filter_limit_height;
 	$filter_limit_class = 'limit_filter_cont ';
 }
@@ -1495,7 +1573,7 @@ if (!empty($daf_style)) {
         </video>
     <?php endif; ?>
 	<div class="et_pb_module_inner">
-		<div class="search_filter_cont <?php echo esc_attr( $css_class ) ?>" id="<?php echo esc_attr( $field_id );?>" data-count="<?php echo esc_attr( $acf_filter_width_num ) ?>" <?php echo wp_kses_post($conditional_logic_attr);?> data-value-type="<?php echo esc_attr( $value_type );?>" data-type="<?php echo esc_attr( $filter_post_type );?>" data-post-type="<?php echo esc_attr( $post_type_choose );?>" <?php echo wp_kses_post( $data_attribs . $conditional_display ); ?> data-filter-condition="<?php echo esc_attr( $filter_condition );?>">
+		<div class="search_filter_cont <?php echo esc_attr( $css_class ) ?>" id="<?php echo esc_attr( $field_id );?>" data-count="<?php echo esc_attr( $acf_filter_width_num ) ?>" <?php echo wp_kses_post($conditional_logic_attr);?> data-value-type="<?php echo esc_attr( $value_type );?>" data-type="<?php echo esc_attr( $filter_post_type );?>" data-post-type="<?php echo esc_attr( $post_type_choose );?>" <?php echo wp_kses_post( $data_attribs . $conditional_display ); ?> data-filter-condition="<?php echo esc_attr( $filter_condition );?>" data-deselect-parent-on-child="<?php echo esc_attr( $deselect_parent_attr );?>">
 			<?php
 				/*
 					Filter:
@@ -1583,7 +1661,7 @@ if (!empty($daf_style)) {
                             'range_prettify_separator',
                         )
                     );
-                    // require DE_DF_PATH . 'includes/shared/components/FilterPostsItem/filter/acf.php';
+                    // require DE_DF_PATH . 'includes/shared/components/FilterPostsItem/filter/acf-filter.php';
 				}
 				else if ($filter_post_type == "search") { // DONE
 					require DE_DF_PATH.'includes/shared/components/FilterPostsItem/filter/search.php';
@@ -1646,6 +1724,9 @@ if (!empty($daf_style)) {
 				else if ($filter_post_type == "date") { // NOT A SETTING YET
 
 				}
+				else if ( $filter_post_type == "published_date" ) {
+					require DE_DF_PATH . 'includes/shared/components/FilterPostsItem/filter/published-date.php';
+				}
 				else if ($filter_post_type == "acf_map"){
                     do_action('daf_filter_posts_item_render_acf_map_pro',
                         compact(
@@ -1666,7 +1747,7 @@ if (!empty($daf_style)) {
 
 				}
 
-				if (apply_filters('daf_filter_posts_item_render_filter_limit_condition', false, $filter_limit) && $radio_style != 'select') {
+				if ( $should_limit_height ) {
 					
 					do_action(
 						'daf_filter_posts_item_render_filter_limit_text_show_more_less',

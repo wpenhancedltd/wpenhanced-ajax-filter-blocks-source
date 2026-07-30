@@ -323,7 +323,7 @@ export default function MainSetting({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Synchronize filter items',
@@ -347,7 +347,7 @@ export default function MainSetting({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fp_synchronize_control',
+                        'divi_ajax_filter_fp_synchronize_control',
                         <ToggleControl
                             checked={false}
                             disabled={true}

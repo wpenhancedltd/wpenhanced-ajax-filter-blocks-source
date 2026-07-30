@@ -227,12 +227,14 @@ if ( ! function_exists( 'daf_archive_loop_enqueue_scripts' ) ) {
             'restUrl' => esc_url_raw( rest_url( daf_get_rest_namespace() . '/v1/' ) ),
             'security' => $ajax_nonce,
             'rest_nonce' => $rest_nonce,
+            'wholesale_role' => function_exists( 'daf_get_current_user_wholesale_role_slug' ) ? daf_get_current_user_wholesale_role_slug() : '',
         ));
         
         wp_localize_script('divi-filter-js', 'd5_filter_ajax_object', array(
             'de_df_plugin_url' => DE_DF_PLUGIN_URL,
             'restUrl' => esc_url_raw( rest_url( daf_get_rest_namespace() . '/v1/' ) ),
             'nonce' => $rest_nonce,
+            'wholesale_role' => function_exists( 'daf_get_current_user_wholesale_role_slug' ) ? daf_get_current_user_wholesale_role_slug() : '',
         ));
 
         wp_localize_script('markerclusterer-js', 'clusterer_obj', array(
@@ -248,6 +250,7 @@ if ( ! function_exists( 'daf_archive_loop_enqueue_scripts' ) ) {
                 'restUrl' => esc_url_raw( rest_url( daf_get_rest_namespace() . '/v1/' ) ),
                 'security' => $ajax_nonce,
                 'rest_nonce' => $rest_nonce,
+                'wholesale_role' => function_exists( 'daf_get_current_user_wholesale_role_slug' ) ? daf_get_current_user_wholesale_role_slug() : '',
             )
         );
 
@@ -317,6 +320,13 @@ $de_loop_variable = array();
 
 // Get the post settings
 $block_id = isset( $attributes['blockSelectorId'] ) ? esc_attr( $attributes['blockSelectorId'] ) : '';
+global $post;
+$daf_gb_wpml_post_id = 0;
+if ( isset( $block->context['postId'] ) ) {
+	$daf_gb_wpml_post_id = (int) $block->context['postId'];
+} elseif ( isset( $post ) && $post && isset( $post->ID ) ) {
+	$daf_gb_wpml_post_id = (int) $post->ID;
+}
 // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 $post_type = $attributes["postType"] ?? 'auto-detect';
 $post_type_array = array_map('trim', explode(',', $post_type));
@@ -383,6 +393,8 @@ $sortOrderDatePickerMethod = $attributes["postSortOrderDatePickerMethod"] ?? 'de
 $sortOrderDatePickerMethod = apply_filters('daf_archiveloop_render_sort_order_date_picker_method', 'default', $sortOrderDatePickerMethod);
 $sortOrderDatePickerCustomDay = trim($attributes["postSortOrderDatePickerCustomDay"] ?? '') ?: '30';
 $sortOrderDatePickerCustomDay = apply_filters('daf_archiveloop_render_sort_order_date_picker_custom_day', '30', $sortOrderDatePickerCustomDay);
+$sortOrderDatePickerEndField = $attributes["postSortOrderDatePickerEndField"] ?? 'none';
+$sortOrderDatePickerEndField = apply_filters('daf_archiveloop_render_sort_order_date_picker_end_field', 'none', $sortOrderDatePickerEndField);
 $sort_order_published_date_method = $attributes["sortOrderPublishedDateMethod"] ?? 'default';
 $sort_order_published_date_custom_day = $attributes["sortOrderPublishedDateCustomDay"] ?? 30;
 $secondarySortOrder = $attributes["postSecondarySortOrder"] ?? 'none';
@@ -644,6 +656,25 @@ $excerpt_length = $attributes["loopTemplatesExcerptLength"] ?? '270';
 $excerpt_more = trim($attributes["loopTemplatesExcerptMoreText"] ?? '') ?: '...';
 $show_comments = $attributes["loopTemplatesCommentCount"] ? 'on' : 'off';
 $meta_separator = trim($attributes["loopTemplatesMetaSeparator"] ?? '') ?: '|';
+if ( function_exists( 'de_daf_wpml_register_and_translate' ) && class_exists( 'DE_DAF_WPML_String_Keys' ) ) {
+	$daf_al_ctx = 'Divi Ajax Filter - Archive Loop';
+	$daf_al_n   = function ( $suffix ) use ( $daf_gb_wpml_post_id, $block_id ) {
+		return DE_DAF_WPML_String_Keys::name( 'gb-archive-loop', $daf_gb_wpml_post_id, $block_id, $suffix );
+	};
+	$no_posts_layout_text         = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'noResultsText' ), $no_posts_layout_text );
+	$loadmore_text                = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'loadMoreText' ), $loadmore_text );
+	$loadmore_text_loading        = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'loadMoreTextLoading' ), $loadmore_text_loading );
+	$result_count_single_text     = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'resultCountSingleText' ), $result_count_single_text );
+	$result_count_all_text        = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'resultCountAllText' ), $result_count_all_text );
+	$result_count_pagination_text = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'resultCountMultipleText' ), $result_count_pagination_text );
+	$read_more_text               = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'loopTemplatesReadMoreText' ), $read_more_text );
+	if ( '' !== trim( (string) $excerpt_more ) ) {
+		$excerpt_more = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'loopTemplatesExcerptMoreText' ), $excerpt_more );
+	}
+	if ( '' !== trim( (string) $meta_separator ) ) {
+		$meta_separator = de_daf_wpml_register_and_translate( $daf_al_ctx, $daf_al_n( 'loopTemplatesMetaSeparator' ), $meta_separator );
+	}
+}
 $contentVisibility = $attributes["loopTemplatesContentVisibility"] ?? 'hover';
 $imageHoverAnimation = $attributes["loopTemplatesImageHoverAnimation"] ?? 'none';
 $contentAlignment = $attributes["loopTemplatesContentAlignment"] ?? 'center_center';
@@ -668,6 +699,38 @@ $text_shadow_h     = isset( $attributes['textShadowH'] ) && trim( $attributes['t
 $text_shadow_v     = isset( $attributes['textShadowV'] ) && trim( $attributes['textShadowV'] ) !== '' ? esc_attr( $attributes['textShadowV'] ) : '0';
 $text_shadow_blur  = isset( $attributes['textShadowBlur'] ) && trim( $attributes['textShadowBlur'] ) !== '' ? esc_attr( $attributes['textShadowBlur'] ) : '0.3em';
 $text_shadow_color = isset( $attributes['textShadowColor'] ) && trim( $attributes['textShadowColor'] ) !== '' ? esc_attr( $attributes['textShadowColor'] ) : '#000000';
+
+// Get the style No Posts Text settings
+$no_results_font_styles     = isset( $attributes['noResultsFontStyles'] ) && is_array( $attributes['noResultsFontStyles'] ) ? $attributes['noResultsFontStyles'] : [];
+$no_results_text_color      = isset( $attributes['noResultsTextColor'] ) ? esc_attr( $attributes['noResultsTextColor'] ) : '#666666';
+$no_results_font_size       = isset( $attributes['noResultsFontSize'] ) ? esc_attr( $attributes['noResultsFontSize'] ) : '16px';
+$no_results_font_weight     = isset( $attributes['noResultsFontWeight'] ) ? esc_attr( $attributes['noResultsFontWeight'] ) : '400';
+$no_results_letter_spacing  = isset( $attributes['noResultsLetterSpacing'] ) ? esc_attr( $attributes['noResultsLetterSpacing'] ) : '0px';
+$no_results_line_height     = isset( $attributes['noResultsLineHeight'] ) ? esc_attr( $attributes['noResultsLineHeight'] ) : '1.7em';
+$no_results_text_align      = isset( $attributes['noResultsTextAlign'] ) ? esc_attr( $attributes['noResultsTextAlign'] ) : 'center';
+$no_results_text_shadow_type  = isset( $attributes['noResultsTextShadowType'] ) ? esc_attr( $attributes['noResultsTextShadowType'] ) : 'none';
+$no_results_text_shadow_h     = isset( $attributes['noResultsTextShadowH'] ) && trim( $attributes['noResultsTextShadowH'] ) !== '' ? esc_attr( $attributes['noResultsTextShadowH'] ) : '0em';
+$no_results_text_shadow_v     = isset( $attributes['noResultsTextShadowV'] ) && trim( $attributes['noResultsTextShadowV'] ) !== '' ? esc_attr( $attributes['noResultsTextShadowV'] ) : '0em';
+$no_results_text_shadow_blur  = isset( $attributes['noResultsTextShadowBlur'] ) && trim( $attributes['noResultsTextShadowBlur'] ) !== '' ? esc_attr( $attributes['noResultsTextShadowBlur'] ) : '0.3em';
+$no_results_text_shadow_color = isset( $attributes['noResultsTextShadowColor'] ) && trim( $attributes['noResultsTextShadowColor'] ) !== '' ? esc_attr( $attributes['noResultsTextShadowColor'] ) : '#000000';
+$no_results_bg_color          = isset( $attributes['noResultsBgColor'] ) ? esc_attr( $attributes['noResultsBgColor'] ) : '';
+
+// Get No Posts Text Border settings
+$noResultsBorder = $attributes['noResultsBorder'] ?? [];
+$no_results_border_width = $noResultsBorder['width'] ?? '0px';
+$no_results_border_width = is_numeric( $no_results_border_width ) ? $no_results_border_width . 'px' : $no_results_border_width;
+$no_results_border_style = $noResultsBorder['style'] ?? 'solid';
+$no_results_border_color = $noResultsBorder['color'] ?? '#000000';
+$no_results_border_side  = $noResultsBorder['side'] ?? 'all';
+$no_results_border_radius = $noResultsBorder['radius'] ?? [];
+$no_results_border_radius_top_left = $no_results_border_radius['topLeft'] ?? '0px';
+$no_results_border_radius_top_left = is_numeric( $no_results_border_radius_top_left ) ? $no_results_border_radius_top_left . 'px' : $no_results_border_radius_top_left;
+$no_results_border_radius_top_right = $no_results_border_radius['topRight'] ?? '0px';
+$no_results_border_radius_top_right = is_numeric( $no_results_border_radius_top_right ) ? $no_results_border_radius_top_right . 'px' : $no_results_border_radius_top_right;
+$no_results_border_radius_bottom_left = $no_results_border_radius['bottomLeft'] ?? '0px';
+$no_results_border_radius_bottom_left = is_numeric( $no_results_border_radius_bottom_left ) ? $no_results_border_radius_bottom_left . 'px' : $no_results_border_radius_bottom_left;
+$no_results_border_radius_bottom_right = $no_results_border_radius['bottomRight'] ?? '0px';
+$no_results_border_radius_bottom_right = is_numeric( $no_results_border_radius_bottom_right ) ? $no_results_border_radius_bottom_right . 'px' : $no_results_border_radius_bottom_right;
 
 // Get the style Pagination settings
 $pagination_font_styles     = isset( $attributes['paginationFontStyles'] ) && is_array( $attributes['paginationFontStyles'] ) ? $attributes['paginationFontStyles'] : [];
@@ -1319,6 +1382,25 @@ $pagination_text_shadow = $pagination_text_shadow_type !== 'none' ? "{$paginatio
 
 $active_pagination_text_shadow = $active_pagination_text_shadow_type !== 'none' ? "{$active_pagination_text_shadow_h} {$active_pagination_text_shadow_v} {$active_pagination_text_shadow_blur}  {$active_pagination_text_shadow_color}" : 'none';
 
+$no_results_text_shadow = $no_results_text_shadow_type !== 'none' ? "{$no_results_text_shadow_h} {$no_results_text_shadow_v} {$no_results_text_shadow_blur} {$no_results_text_shadow_color}" : 'none';
+
+$no_results_font_css = '';
+if ( ! empty( $no_results_font_styles['italic'] ) ) {
+    $no_results_font_css .= 'font-style: italic;';
+}
+if ( ! empty( $no_results_font_styles['uppercase'] ) ) {
+    $no_results_font_css .= 'text-transform: uppercase;';
+}
+if ( ! empty( $no_results_font_styles['capitalize'] ) ) {
+    $no_results_font_css .= 'text-transform: capitalize;';
+}
+if ( ! empty( $no_results_font_styles['underline'] ) ) {
+    $no_results_font_css .= 'text-decoration: underline;';
+}
+if ( ! empty( $no_results_font_styles['strikethrough'] ) ) {
+    $no_results_font_css .= 'text-decoration: line-through;';
+}
+
 $pagination_font_css = '';
 if ( ! empty( $pagination_font_styles['italic'] ) ) {
     $pagination_font_css .= 'font-style: italic;';
@@ -1683,6 +1765,7 @@ $data = apply_filters(
 	$sortOrderDatePickerCustomDay,
 	$sortOrderACF,
 	$sortOrderACFType,
+    $sortOrderDatePickerEndField,
 );
 
 // For display type
@@ -1740,14 +1823,18 @@ $query_args = divi_ajax_filter_get_post_loop_query($data);
 
 // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 $post_type = $query_args->args['post_type'][0] ?? 'post'; // Default fallback
-$paged_var = $post_type . '_page';
-if ( !isset($paged) ) {
-    // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.Security.NonceVerification.Recommended
-    $paged = isset($_GET[$paged_var]) ? absint( wp_unslash( $_GET[$paged_var] ) ) : 1;
+$use_custom_pagi    = ! empty( $attributes['useCustomPaginationParam'] );
+$custom_pagi_base    = isset( $attributes['customPaginationParam'] ) ? (string) $attributes['customPaginationParam'] : '';
+$paged_var          = function_exists( 'daf_archive_loop_build_paged_query_var' )
+	? daf_archive_loop_build_paged_query_var( $post_type, $use_custom_pagi ? 'on' : 'off', $custom_pagi_base )
+	: ( $post_type . '_page' );
+$archive_loop_paged = isset( $_GET[ $paged_var ] ) ? absint( wp_unslash( $_GET[ $paged_var ] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+if ( $archive_loop_paged < 1 ) {
+	$archive_loop_paged = 1;
 }
 $base_url = remove_query_arg(array('paged', 'page'));
 $base = add_query_arg($paged_var, '%#%', $base_url);
-$query_args->args['paged'] = $paged;
+$query_args->args['paged'] = $archive_loop_paged;
 
 // phpcs:ignore WordPress.WP.DiscouragedFunctions.query_posts_query_posts -- Legacy code, will refactor in future (important-comment)
 $the_query = query_posts($query_args->args ?? []);
@@ -1872,7 +1959,7 @@ $data_attributes = [
     'current_custom_category_terms' => esc_attr($curernt_custom_cat_terms),
     'current_author' => !empty($authorname) ? esc_attr($authorname) : '',
     'filter-var' => esc_attr(htmlspecialchars(wp_json_encode($wp_query_var))),
-    'current-page' => get_query_var($paged_var) ? esc_attr(get_query_var($paged_var)) : 1,
+    'current-page' => esc_attr( max( 1, (int) $archive_loop_paged ) ),
     'custom-page' => $paged_var ? esc_attr($paged_var) : 'page',
     'base-url' => $base_url ? esc_url($base_url) : '',
     'max-page' => esc_attr($wp_query->max_num_pages),
@@ -1908,8 +1995,9 @@ if ($show_in_section == 'on') {
     $data_attributes['content_section_layout'] = esc_attr($contentSectionLayout);
 }
 if ($orderby_param == 'acf_date_picker') {
-    $data_attributes['acf-order-field'] = esc_attr($acf_date_picker_field);
-    $data_attributes['acf-order-method'] = esc_attr($acf_date_picker_method);
+    $data_attributes['acf-order-field'] = esc_attr($sortOrderDatePicker);
+    $data_attributes['acf-order-method'] = esc_attr($sortOrderDatePickerMethod);
+    $data_attributes['acf-order-end-field'] = esc_attr($sortOrderDatePickerEndField);
 }
 if ($enable_loadmore == 'pagination') {
     $data_attributes['pagination_position'] = esc_attr($pagination_position);
@@ -2033,8 +2121,8 @@ if($customGutter == "on"){
     $daf_style .= "
         #{$block_id} .divi-filter-archive-loop > :not(.no-results-layout),
         #{$block_id} .divi-filter-archive-loop .loop-grid {
-            row-gap: {$customGutterGap}{$customGutterGapUnit};
-            column-gap: {$customGutterColumns}{$customGutterColumnsUnit};
+            row-gap: {$customGutterGap}{$customGutterGapUnit} !important;
+            column-gap: {$customGutterColumns}{$customGutterColumnsUnit} !important;
         }
     ";
 }
@@ -2131,6 +2219,45 @@ $daf_style .= $block_id ? "
     text-align: center;
     background: {$active_pagination_bg_color};
     text-shadow: {$active_pagination_text_shadow};
+}
+" : '';
+
+$no_results_border_css = '';
+if ( isset( $no_results_border_width ) && $no_results_border_width !== '0px' && $no_results_border_width !== '0' ) {
+    if ( isset( $no_results_border_side ) && $no_results_border_side === 'all' ) {
+        $no_results_border_css .= 'border: ' . esc_attr( $no_results_border_width ) . ' ' . esc_attr( $no_results_border_style ) . ' ' . esc_attr( $no_results_border_color ) . ';';
+    } else {
+        $no_results_border_css .= 'border-' . esc_attr( $no_results_border_side ) . ': ' . esc_attr( $no_results_border_width ) . ' ' . esc_attr( $no_results_border_style ) . ' ' . esc_attr( $no_results_border_color ) . ';';
+    }
+}
+
+$has_no_results_radius = ( isset( $no_results_border_radius_top_left ) && $no_results_border_radius_top_left !== '0px' && $no_results_border_radius_top_left !== '0' ) ||
+    ( isset( $no_results_border_radius_top_right ) && $no_results_border_radius_top_right !== '0px' && $no_results_border_radius_top_right !== '0' ) ||
+    ( isset( $no_results_border_radius_bottom_left ) && $no_results_border_radius_bottom_left !== '0px' && $no_results_border_radius_bottom_left !== '0' ) ||
+    ( isset( $no_results_border_radius_bottom_right ) && $no_results_border_radius_bottom_right !== '0px' && $no_results_border_radius_bottom_right !== '0' );
+
+if ( $has_no_results_radius ) {
+    $tl = isset( $no_results_border_radius_top_left ) ? esc_attr( $no_results_border_radius_top_left ) : '0px';
+    $tr = isset( $no_results_border_radius_top_right ) ? esc_attr( $no_results_border_radius_top_right ) : '0px';
+    $br = isset( $no_results_border_radius_bottom_right ) ? esc_attr( $no_results_border_radius_bottom_right ) : '0px';
+    $bl = isset( $no_results_border_radius_bottom_left ) ? esc_attr( $no_results_border_radius_bottom_left ) : '0px';
+    $no_results_border_css .= 'border-radius: ' . $tl . ' ' . $tr . ' ' . $br . ' ' . $bl . ';';
+}
+
+$no_results_background_css = ( $no_results_bg_color !== '' ) ? 'background: ' . $no_results_bg_color . ';' : '';
+
+$daf_style .= $block_id ? "
+#{$block_id} .no-results-layout.no-results-text {
+    {$no_results_font_css}
+    color: {$no_results_text_color};
+    font-size: {$no_results_font_size};
+    font-weight: {$no_results_font_weight};
+    letter-spacing: {$no_results_letter_spacing};
+    line-height: {$no_results_line_height};
+    text-align: {$no_results_text_align};
+    text-shadow: {$no_results_text_shadow};
+    {$no_results_background_css}
+    {$no_results_border_css}
 }
 " : '';
 
@@ -3389,7 +3516,7 @@ echo '<div id="'.$block_id.'" class="et_pb_section gutenberg-ajax-filter" style=
     <?php endif;
 if (have_posts()) {
     if ($hasMap == 'on') {
-        wp_enqueue_script('google-maps-api', 'https://maps.googleapis.com/maps/api/js?v=3&callback=initMap&key='.$mapApiKey, array(), '3.0', true);
+        wp_enqueue_script('google-maps-api', 'https://maps.googleapis.com/maps/api/js?v=3&callback=initMap&loading=async&key=' . $mapApiKey, array(), '3.0', true);
         ?>
         <?php
         if (!wp_style_is('baf-block-render-inline-style', 'registered')) {
@@ -3558,7 +3685,7 @@ if (have_posts()) {
                 $position_class,
                 $paged_var,
                 $base_url,
-                $paged,
+                $archive_loop_paged,
                 $wp_query,
                 $show_empty_onload,
                 $columns,
@@ -3569,13 +3696,11 @@ if (have_posts()) {
     ?>
     <div class="filter-param-tags" role="region" aria-labelledby="filter-param-tags"></div>
     <?php
-        // hidden input with all the post IDs queried
+        // hidden input with all post IDs in this loop (full pool when paginated).
         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-        $post_ids = array();
-        while (have_posts()) {
-            the_post();
-            $post_ids[] = get_the_ID();
-        }
+        $post_ids = function_exists( 'daf_get_filter_initial_post_ids_for_query' )
+            ? daf_get_filter_initial_post_ids_for_query( $wp_query )
+            : wp_list_pluck( $wp_query->posts, 'ID' );
         if (!empty($post_ids)) {
             // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
             echo '<input type="hidden" class="daf_filter_post_ids" value="' . implode(',', $post_ids) . '">';
@@ -3749,7 +3874,7 @@ if (have_posts()) {
                                                 }
                                             $get_post_template = post_loop_templates($loop_style, $loop_templates, $shortcodeName, $show_featured_image, $show_read_more, $read_more_text, $show_author, $show_date, $date_format, $show_categories, $show_categories_count, $show_tags, $show_content, $excerpt_length, $excerpt_more, $show_comments, $meta_separator, $loop_layout, $show_add_to_cart, $show_excerpt, $show_variations, $gridStyle, $contentVisibility, $loopTemplatesCustom, $post_type_choose, $buttonLoopTemplateIcon, $buttonLoopTemplateIconPlacement, $buttonLoopTemplateVideoSources, $show_title, $button_fullwidth, $loopTemplatesCardBorderWidth, $loopTemplatesCardBorderStyle, $loopTemplatesCardBorderColor, $loopTemplatesCardBorderSide, $loopTemplatesCardBorderRadiusTopLeft, $loopTemplatesCardBorderRadiusTopRight, $loopTemplatesCardBorderRadiusBottomLeft, $loopTemplatesCardBorderRadiusBottomRight, $loopTemplatesCardBoxShadowType, $loopTemplatesCardBoxShadowH, $loopTemplatesCardBoxShadowV, $loopTemplatesCardBoxShadowBlur, $loopTemplatesCardBoxShadowSpread, $loopTemplatesCardBoxShadowColor, $loopTemplatesCardBoxShadowPosition, $ltcs_top_margin, $ltcs_right_margin, $ltcs_bottom_margin, $ltcs_left_margin, $ltcs_top_padding, $ltcs_right_padding, $ltcs_bottom_padding, $ltcs_left_padding, $loopTemplatesImageBorderWidth, $loopTemplatesImageBorderStyle, $loopTemplatesImageBorderColor, $loopTemplatesImageBorderSide, $loopTemplatesImageBorderRadiusTopLeft, $loopTemplatesImageBorderRadiusTopRight, $loopTemplatesImageBorderRadiusBottomLeft, $loopTemplatesImageBorderRadiusBottomRight, $loopTemplatesImageBoxShadowType, $loopTemplatesImageBoxShadowH, $loopTemplatesImageBoxShadowV, $loopTemplatesImageBoxShadowBlur, $loopTemplatesImageBoxShadowSpread, $loopTemplatesImageBoxShadowColor, $loopTemplatesImageBoxShadowPosition, $ltims_top_margin, $ltims_right_margin, $ltims_bottom_margin, $ltims_left_margin, $ltims_top_padding, $ltims_right_padding, $ltims_bottom_padding, $ltims_left_padding, $featured_image_size);
             
-                                                echo $get_post_template; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                                echo divi_ajax_filter_esc_previously( $get_post_template ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Loop template HTML escaped via kses helper.
                                                 if ($link_wholegrid == "on") {
                                                 ?>
                                                 </div>
@@ -3829,7 +3954,7 @@ if (have_posts()) {
                 echo wp_kses_post(paginate_links(array(
                     'base' => $base,
                     'format' => '',
-                    'current' => $paged,
+                    'current' => $archive_loop_paged,
                     'total' => $wp_query->max_num_pages,
                     'type' => 'list',
                     // Preserve existing query args like filter=true
@@ -3872,9 +3997,9 @@ if (have_posts()) {
                                         }
                                         // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
                                         ?>
-                                        var t = `<?php echo wp_kses_post($map['infoview']) ;?>`;
+                                        var t = <?php echo wp_json_encode( wp_kses_post( isset( $map['infoview'] ) ? (string) $map['infoview'] : '' ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
                                         locations.push({ lat: <?php echo esc_attr($map['lat']);?>, lng: <?php echo esc_attr($map['lng']);?>});
-                                        labels.push('<?php echo esc_html($map['title'][0]);?>');
+                                        labels.push(<?php echo wp_json_encode( isset( $map['title'][0] ) ? (string) $map['title'][0] : '' ); ?>);
                                         i_windows.push(t);
                                         <?php
                                     }
@@ -4101,14 +4226,11 @@ if (have_posts()) {
                                             <?php
                                         }
                                         ?>
-                                        var t = `<?php
-                                            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-                                            echo divi_ajax_filter_esc_previously( $map['infoview'] );
-                                        ?>`; 
+                                        var t = <?php echo wp_json_encode( wp_kses_post( isset( $map['infoview'] ) ? (string) $map['infoview'] : '' ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
                                         locations.push({
                                             lat: <?php echo esc_attr($map['lat']);?>, lng: <?php echo esc_attr($map['lng']);?>
                                         });
-                                        labels.push('<?php echo  esc_attr($map['title'][0]);?>');
+                                        labels.push(<?php echo wp_json_encode( isset( $map['title'][0] ) ? (string) $map['title'][0] : '' ); ?>);
                                         i_windows.push(t);
                                         <?php
                                     }
@@ -4241,7 +4363,7 @@ if (have_posts()) {
 else {
     if ($no_posts_layout == "none") { ?>
         <div class="divi-filter-loop-container default-layout col-desk-<?php echo esc_attr( $columns )?> col-tab-<?php echo esc_attr( $columns_tablet )?> col-mob-<?php echo esc_attr( $columns_mobile )?>" <?php echo ($grid_layout == 'masonry')?'style="grid-auto-rows: 1px;"':'';?> role="region" aria-labelledby="divi-filter-loop-container">
-            <div class="no-results-layout" role="region" aria-labelledby="no-results-layout">
+            <div class="no-results-layout no-results-text" role="region" aria-labelledby="no-results-layout">
                 <?php
                     echo wp_kses_post($no_posts_layout_text);
                 ?>

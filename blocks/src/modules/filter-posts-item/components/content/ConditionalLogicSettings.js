@@ -63,7 +63,7 @@ export default function ConditionalLogicSettings({
                 <strong>{__('Logic ID', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Logic ID', 'divi-ajax-filter')}
                         />
@@ -82,7 +82,7 @@ export default function ConditionalLogicSettings({
                 </div>
             </p>
             {applyFilters(
-                'daf_fpi_conditional_id_control',
+                'divi_ajax_filter_fpi_conditional_id_control',
                 <TextControl
                     value={conditionalID}
                     onChange={(value) =>
@@ -99,7 +99,7 @@ export default function ConditionalLogicSettings({
                 <strong>{__('Logic Title', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Logic Title', 'divi-ajax-filter')}
                         />
@@ -118,7 +118,7 @@ export default function ConditionalLogicSettings({
                 </div>
             </p>
             {applyFilters(
-                'daf_fpi_conditional_title_control',
+                'divi_ajax_filter_fpi_conditional_title_control',
                 <TextControl
                     value={conditionalTitle}
                     onChange={(value) =>
@@ -142,7 +142,7 @@ export default function ConditionalLogicSettings({
                         <span>{__('Enable', 'divi-ajax-filter')}</span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Enable', 'divi-ajax-filter')}
                                 />
@@ -163,7 +163,7 @@ export default function ConditionalLogicSettings({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fpi_conditional_enable_control',
+                        'divi_ajax_filter_fpi_conditional_enable_control',
                         <ToggleControl
                             checked={false}
                             onChange={onChangeToggleControl(
@@ -177,7 +177,7 @@ export default function ConditionalLogicSettings({
                 </FlexItem>
             </Flex>
 
-            {applyFilters('daf_fpi_conditional_enable_related_controls', null, {
+            {applyFilters('divi_ajax_filter_fpi_conditional_enable_related_controls', null, {
                 clientId,
                 setAttributes,
                 conditionalEnable,

@@ -104,6 +104,33 @@ const getRestNamespace = () => {
   return organization === 'wp-enhanced' ? 'wpe/v1' : 'de/v1'
 }
 
+const formatLogContent = (rawContent) => {
+  if (!rawContent || typeof rawContent !== 'string') {
+    return ''
+  }
+
+  const lines = rawContent.split('\n')
+  const formattedLines = lines.map((line) => {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      return ''
+    }
+
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        return JSON.stringify(parsed, null, 2)
+      } catch (error) {
+        return line
+      }
+    }
+
+    return line
+  })
+
+  return formattedLines.join('\n\n')
+}
+
 export function ErrorLogsViewer({
   logPath,
   title = 'Error Logs',
@@ -136,7 +163,7 @@ export function ErrorLogsViewer({
         throw new Error(`Failed to fetch logs: ${response.status}`)
       }
       const data = await response.json()
-      setLogs(data.content || '')
+      setLogs(formatLogContent(data.content || ''))
       setExists(data.exists)
     } catch (err) {
       setError(err.message || 'Failed to fetch logs')

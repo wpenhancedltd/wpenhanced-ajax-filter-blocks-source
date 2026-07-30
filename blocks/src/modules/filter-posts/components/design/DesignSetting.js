@@ -211,7 +211,7 @@ export default function DesignSetting({
                 onChangeToggleControl={onChangeToggleControl}
             />
 
-            {applyFilters('daf_fp_toggle_mobile_design_controls', null, {
+            {applyFilters('divi_ajax_filter_fp_toggle_mobile_design_controls', null, {
                 toggle,
                 onChangeToggleControl,
                 MobileSettings,

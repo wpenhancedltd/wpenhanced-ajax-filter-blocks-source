@@ -122,62 +122,90 @@ export function hasCheckedChild($obj) {
 /**
  * Handle collapsible filter click event
  * Manages the expand/collapse behavior for hierarchical category filters
- * 
+ *
  * @param {Event} evt - The click event
- * @param {string} func_type - 'A' or 'B' to prevent double-firing
  */
-export function filterCollapsibleClick(evt, func_type) {
+export function filterCollapsibleClick(evt) {
   const $ = window.jQuery;
   if (!$) return;
-  
+
   const $this = $(evt.target);
-  let preventdefault;
-  
-  if ($this.hasClass('et_pb_contact_field_radio')) {
-    $this.toggleClass("open");
-    preventdefault = $this.attr('data_prevent_collapse');
-  } else {
-    $this.closest('.et_pb_contact_field_radio').toggleClass("open");
-    preventdefault = $this.closest('.et_pb_contact_field_radio').attr('data_prevent_collapse');
+  const $collapseItem = $this.hasClass('et_pb_contact_field_radio')
+    ? $this
+    : $this.closest('.et_pb_contact_field_radio');
+
+  if (!$collapseItem.length || !$collapseItem.hasClass('is-collapsible')) {
+    return;
   }
 
+  const preventdefault = $collapseItem.attr('data_prevent_collapse');
+
+  // Label click with parent filtering enabled should filter, not expand/collapse.
   if ($this.is('label') && preventdefault !== 'on') {
     return false;
   }
 
-  const $collapseItem = $this.hasClass('et_pb_contact_field_radio') ? $this : $this.closest('.et_pb_contact_field_radio');
-
-  if (func_type === 'A' && $collapseItem.attr('data-func_b') === "active") {
-    $collapseItem.removeAttr('data-func_a');
-    $collapseItem.removeAttr('data-func_b');
-    return false;
-  }
-
-  if (func_type === 'B' && $collapseItem.attr('data-func_a') === "active") {
-    $collapseItem.removeAttr('data-func_a');
-    $collapseItem.removeAttr('data-func_b');
-    return false;
-  }
+  $collapseItem.toggleClass('open');
 
   if (preventdefault === 'on') {
     evt.preventDefault();
     evt.stopPropagation();
   }
-  
-  const cat_id = $this.hasClass('et_pb_contact_field_radio') ? $this.attr('data_cat_id') : $this.closest('.et_pb_contact_field_radio').attr('data_cat_id');
-  
-  $('.et_pb_contact_field_radio[data_parent_cat_id="' + cat_id + '"]').each(function (i, obj) {
+
+  const cat_id = $collapseItem.attr('data_cat_id');
+  if (!cat_id) {
+    return;
+  }
+
+  $('.et_pb_contact_field_radio[data_parent_cat_id="' + cat_id + '"]').each(function () {
+    if ($(this).hasClass('daf-empty-hidden')) {
+      return;
+    }
     if ($(this).hasClass('open')) {
       $(this).trigger('click');
     }
-    $(this).toggle("slow");
+    $(this).toggle('slow');
+  });
+}
+
+/**
+ * Re-apply collapsed state for hierarchical category filters (Search Posts Item).
+ * get_count and similar updates call .show() on options with counts, which reveals
+ * sub-categories that should stay hidden until the parent is expanded.
+ *
+ * @param {jQuery|HTMLElement|string} filterRoot - Filter container (#divi_filter) or document
+ */
+export function applyCollapsibleInitialState(filterRoot = null) {
+  const $ = window.jQuery;
+  if (!$) return;
+
+  const $scope = filterRoot ? $(filterRoot) : $(document);
+
+  $scope.find('.et_pb_contact_field_radio.is-collapsible').each(function () {
+    const $parent = $(this);
+    const cat_id = $parent.attr('data_cat_id');
+    if (!cat_id) {
+      return;
+    }
+
+    if (hasCheckedChild($parent)) {
+      // Keep children visible and mark parent open so the arrow matches state.
+      $parent.addClass('open');
+      return;
+    }
+
+    if ($parent.hasClass('open')) {
+      return;
+    }
+
+    $scope.find('.et_pb_contact_field_radio[data_parent_cat_id="' + cat_id + '"]').hide();
   });
 }
 
 /**
  * Initialize collapsible filter functionality
  * Sets up event handlers for hierarchical category expand/collapse
- * 
+ *
  * @param {jQuery|HTMLElement} filterRoot - The filter module container (optional, defaults to document)
  */
 export function initCollapsibleFilters(filterRoot = null) {
@@ -185,35 +213,21 @@ export function initCollapsibleFilters(filterRoot = null) {
   if (!$) return;
 
   const $root = filterRoot ? $(filterRoot) : $(document);
-  
-  // Initialize: hide children of collapsed items without checked children
-  $root.find('.et_pb_contact_field_radio.is-collapsible').each(function (i, obj) {
-    const cat_id = $(this).attr('data_cat_id');
-    
-    if (!hasCheckedChild($(this))) {
-      $('.et_pb_contact_field_radio[data_parent_cat_id="' + cat_id + '"]').each(function (i, obj) {
-        $(this).hide();
-      });
-    }
-  });
-  
-  // Delegated event handler for collapsible items (A)
-  $(document).off('click.collapsibleA', '.et_pb_contact_field_radio.is-collapsible').on('click.collapsibleA', '.et_pb_contact_field_radio.is-collapsible', function (event) {
-    const $this = $(event.target);
-    
-    if (!$this.is('label') || ($this.is('label') && $this.closest('.et_pb_contact_field_radio').attr('data_prevent_collapse') === 'on')) {
-      $(this).attr('data-func_a', "active");
-      filterCollapsibleClick(event, 'A');
-    }
-  });
-  
-  // Direct event handler for collapsible items (B)
-  $root.find('.et_pb_contact_field_radio.is-collapsible').off('click.collapsibleB').on('click.collapsibleB', function (event) {
-    const $this = $(event.target);
-    
-    if (!$this.is('label') || ($this.is('label') && $this.closest('.et_pb_contact_field_radio').attr('data_prevent_collapse') === 'on')) {
-      $(this).attr('data-func_b', "active");
-      filterCollapsibleClick(event, 'B');
+
+  applyCollapsibleInitialState($root);
+
+  // Single delegated handler (survives AJAX option list rebuilds). Remove legacy
+  // dual A+B bindings that toggled "open" twice per click (children stayed open,
+  // arrow class did not).
+  $(document).off('click.collapsibleA', '.et_pb_contact_field_radio.is-collapsible');
+  $(document).off('click.collapsibleB', '.et_pb_contact_field_radio.is-collapsible');
+  $root.find('.et_pb_contact_field_radio.is-collapsible').off('click.collapsibleB');
+
+  $(document).on('click.collapsibleA', '.et_pb_contact_field_radio.is-collapsible', function (event) {
+    const $target = $(event.target);
+
+    if (!$target.is('label') || $target.closest('.et_pb_contact_field_radio').attr('data_prevent_collapse') === 'on') {
+      filterCollapsibleClick(event);
     }
   });
 }
@@ -255,15 +269,20 @@ export function initMobileToggle(filterRoot = null) {
     $(this).parent().find('.divi_filter_module').slideToggle();
   });
   
-  // Window resize handler - show filters when resizing above mobile
+  // Window resize handler - show filters when resizing to desktop (769+; 981+ when whole-filter toggle includes tablet up to 980px)
   $(window).off('resize.mobileToggle').on('resize.mobileToggle', function () {
-    if ($(window).width() >= 767) {
-      $('.toggle_mobile #divi_filter').each(function () {
-        if ($(this).siblings('.mobile_toggle_trigger').length && $(this).attr('style')?.includes('display: none')) {
-          $(this).removeAttr('style');
+    const w = $(window).width();
+    $('.toggle_mobile #divi_filter').each(function () {
+      const $el = $(this);
+      const $module = $el.closest('.et_pb_de_mach_filter_posts');
+      const includeTablet = $module.hasClass('toggle_mobile_tablet');
+      const minDesktop = includeTablet ? 981 : 769;
+      if (w >= minDesktop) {
+        if ($el.siblings('.mobile_toggle_trigger').length && $el.attr('style')?.includes('display: none')) {
+          $el.removeAttr('style');
         }
-      });
-    }
+      }
+    });
   });
   
   // Sticky toggle handler
@@ -519,6 +538,105 @@ export function initDeselectRadio(onDeselect = null, filterRoot = null) {
 }
 
 /**
+ * When a child checkbox is selected, uncheck ancestor parent terms in the same list.
+ * Controlled by data-deselect-parent-on-child="on" on .search_filter_cont.
+ * Uses capture-phase listener so parents are cleared before filter collect handlers run.
+ * Silent checked=false so we do not re-enter change handlers / double-filter.
+ * Also removes Filter Parameter tags for deselected parents (they would otherwise linger).
+ *
+ * @param {jQuery|HTMLElement} filterRoot - Unused; kept for initAllFilterUI API compatibility
+ */
+export function initDeselectParentOnChild(filterRoot = null) {
+  if (typeof document === 'undefined' || window.__dafDeselectParentOnChildBound) {
+    return;
+  }
+  window.__dafDeselectParentOnChildBound = true;
+
+  const removeParentFilterParamTag = function (input, row) {
+    if (!input || !row || typeof window.jQuery === 'undefined') {
+      return;
+    }
+    const $ = window.jQuery;
+    const slug = input.getAttribute('data-name') || '';
+    if (!slug) {
+      return;
+    }
+    const label = row.querySelector('.radio-label');
+    const value = label
+      ? String(label.getAttribute('title') || label.getAttribute('data-value') || label.textContent || '').trim()
+      : String(input.value || '').trim();
+    if (!value) {
+      return;
+    }
+    const normalize = function (raw) {
+      return String(raw || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    };
+    const valueMatch = normalize(value);
+    $('.param-' + slug + ', .filter-param-item[data-filter="' + slug + '"]').filter(function () {
+      return normalize($(this).attr('data-value')) === valueMatch;
+    }).remove();
+  };
+
+  document.addEventListener('change', function (e) {
+    const target = e.target;
+    if (!target || target.type !== 'checkbox' || target.classList.contains('option-all')) {
+      return;
+    }
+    if (!target.checked) {
+      return;
+    }
+
+    const cont = target.closest('.search_filter_cont');
+    if (!cont || cont.getAttribute('data-deselect-parent-on-child') !== 'on') {
+      return;
+    }
+
+    const option = target.closest('.et_pb_contact_field_radio');
+    const list = target.closest('.et_pb_contact_field_options_list');
+    if (!option || !list) {
+      return;
+    }
+
+    let parentId = option.getAttribute('data_parent_cat_id');
+    const seen = {};
+    let safety = 0;
+
+    while (parentId && parentId !== '0' && !seen[parentId] && safety < 50) {
+      seen[parentId] = true;
+      safety += 1;
+
+      const parentRows = list.querySelectorAll('.et_pb_contact_field_radio[data_cat_id="' + parentId + '"]');
+      if (!parentRows.length) {
+        break;
+      }
+
+      let ancestorRow = null;
+      parentRows.forEach(function (row) {
+        const input = row.querySelector('input[type="checkbox"]');
+        if (input) {
+          if (input.checked) {
+            removeParentFilterParamTag(input, row);
+          }
+          input.checked = false;
+        }
+        if (!ancestorRow && row.getAttribute('data_parent_cat_id') !== parentId) {
+          ancestorRow = row;
+        }
+      });
+      if (!ancestorRow) {
+        ancestorRow = parentRows[0];
+      }
+
+      const nextParentId = ancestorRow.getAttribute('data_parent_cat_id') || '';
+      if (!nextParentId || nextParentId === parentId || nextParentId === '0') {
+        break;
+      }
+      parentId = nextParentId;
+    }
+  }, true);
+}
+
+/**
  * Initialize subcategory expand/collapse
  * 
  * @param {jQuery|HTMLElement} filterRoot - The filter module container (optional)
@@ -551,6 +669,7 @@ export function initAllFilterUI(options = {}) {
   initShowMoreLess(filterRoot);
   initCheckboxSelectWrapper(filterRoot);
   initDeselectRadio(onDeselectRadio, filterRoot);
+  initDeselectParentOnChild(filterRoot);
   initSubcategoryToggle(filterRoot);
 }
 
@@ -559,12 +678,14 @@ export default {
   initToggleFilterMode,
   hasCheckedChild,
   filterCollapsibleClick,
+  applyCollapsibleInitialState,
   initCollapsibleFilters,
   initMobileToggle,
   initSlideAppearance,
   initShowMoreLess,
   initCheckboxSelectWrapper,
   initDeselectRadio,
+  initDeselectParentOnChild,
   initSubcategoryToggle,
   initAllFilterUI
 };

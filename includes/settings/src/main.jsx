@@ -23,6 +23,11 @@ import SettingsApp from './App';
 // Import registry for re-export
 import { getRegistry, initializeWindowAPI } from './registry';
 
+// Expose registerPlugin before plugin satellite scripts run (footer order: core → *-pages.js).
+if (!import.meta.env?.DEV) {
+  initializeWindowAPI();
+}
+
 // Re-export for any code that imports from main
 export { SettingsApp, getRegistry, initializeWindowAPI };
 export default SettingsApp;

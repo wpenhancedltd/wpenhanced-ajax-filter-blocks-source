@@ -16,6 +16,8 @@
  * });
  */
 
+import './common/helpers/filters';
+
 class SettingsRegistry {
     constructor(namespace = 'divi-engine') {
         this.namespace = namespace;
@@ -34,20 +36,30 @@ class SettingsRegistry {
      * @param {string} [config.color] - Optional brand color (hex)
      * @param {number} [config.order] - Optional sort order (lower = first, default uses alphabetical)
      */
-    registerPlugin({ slug, label, pages, settingsIndex, color, order }) {
+    registerPlugin({ slug, label, pages, settingsIndex, color, order, scriptUrl }) {
         if (!slug || !label) {
             console.warn('[DESettingsFramework] registerPlugin requires slug and label');
             return;
         }
 
         const existing = this.plugins.get(slug);
-        this.plugins.set(slug, { 
-            slug, 
-            label, 
-            pages: pages || existing?.pages || {}, 
-            settingsIndex: settingsIndex || existing?.settingsIndex || [],
+        const mergedPages =
+            pages && typeof pages === 'object' && Object.keys(pages).length > 0
+                ? { ...(existing?.pages ?? {}), ...pages }
+                : { ...(existing?.pages ?? {}) };
+        const mergedIndex = [
+            ...(Array.isArray(existing?.settingsIndex) ? existing.settingsIndex : []),
+            ...(Array.isArray(settingsIndex) ? settingsIndex : []),
+        ];
+
+        this.plugins.set(slug, {
+            slug,
+            label,
+            pages: mergedPages,
+            settingsIndex: mergedIndex,
             color: color || existing?.color || '#7c3aed', // Default purple
-            order: typeof order === 'number' ? order : (existing?.order ?? null)
+            order: typeof order === 'number' ? order : (existing?.order ?? null),
+            scriptUrl: scriptUrl || existing?.scriptUrl || '',
         });
         
         // Re-sort plugins (alphabetical by label, unless order is specified)
@@ -178,7 +190,11 @@ class SettingsRegistry {
      */
     getNavItems() {
         return this.getPlugins()
-            .filter(plugin => plugin.pages && Object.keys(plugin.pages).length > 0)
+            .filter(plugin => {
+                const hasPages = plugin.pages && Object.keys(plugin.pages).length > 0;
+                const hasBundle = Boolean(plugin.scriptUrl);
+                return hasPages || hasBundle;
+            })
             .map(plugin => ({
                 label: plugin.label,
                 url: `#${plugin.slug}`,
@@ -250,25 +266,28 @@ export function initializeWindowAPI() {
         delete window.__WPE_PENDING_PLUGINS__;
     }
     
-    // Initialize from PHP-registered plugins (for plugins without JS bundles)
+    // Initialize from PHP-registered plugins (for plugins without JS bundles).
+    // Must target the same organization as the admin screen (divi-engine vs wp-enhanced).
     const phpPlugins = window.diviEngineSettingsObject?.registeredPlugins;
+    const phpOrg = window.diviEngineSettingsObject?.organization || 'divi-engine';
     if (Array.isArray(phpPlugins) && phpPlugins.length > 0) {
-        const deRegistry = getRegistry('divi-engine');
+        const targetRegistry = getRegistry(phpOrg);
         phpPlugins.forEach(plugin => {
             if (plugin.slug && plugin.label) {
                 // Only register if not already registered (JS bundle takes priority)
-                if (!deRegistry.getPlugin(plugin.slug)) {
-                    deRegistry.registerPlugin({
+                if (!targetRegistry.getPlugin(plugin.slug)) {
+                    targetRegistry.registerPlugin({
                         slug: plugin.slug,
                         label: plugin.label,
                         color: plugin.color || undefined,
-                        pages: {}, // No JS pages for PHP-only plugins
+                        pages: {},
+                        scriptUrl: plugin.script_url || '',
                     });
                 } else {
                     // Plugin exists, but update color if PHP provides one and JS didn't
-                    const existing = deRegistry.getPlugin(plugin.slug);
-                    if (plugin.color && !existing.color) {
-                        deRegistry.registerPlugin({
+                    const existing = targetRegistry.getPlugin(plugin.slug);
+                    if (existing && plugin.color && !existing.color) {
+                        targetRegistry.registerPlugin({
                             ...existing,
                             color: plugin.color,
                         });

@@ -1,10 +1,15 @@
 // settings-form-context.js
-import React, { createContext, useContext, useMemo, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 const SettingsFormContext = createContext(null)
 
-export function SettingsFormProvider({ initialValues = {}, onChange, children }) {
+export function SettingsFormProvider({ initialValues = {}, onChange, children, resetKey = 0 }) {
   const [values, setValues] = useState(initialValues)
+
+  // Re-hydrate when parent loads saved data (e.g. checkout field edit screen).
+  useEffect(() => {
+    setValues(initialValues)
+  }, [resetKey]) // eslint-disable-line react-hooks/exhaustive-deps -- initialValues intentionally tied to resetKey
 
   const setValue = (id, next) => {
     setValues(prev => {

@@ -57,13 +57,33 @@ export function Label({ className, ...props }) {
   )
 }
 
-export function Description({ className, ...props }) {
+function descriptionLooksLikeHtml(value) {
+  return typeof value === 'string' && /<[a-z][\s\S]*>/i.test(value)
+}
+
+const descriptionClassName =
+  'pb-2 text-base/6 text-neutral-500 data-disabled:opacity-50 sm:text-sm/6 dark:text-neutral-400'
+
+export function Description({ className, children, ...props }) {
+  const classNames = clsx(className, descriptionClassName)
+
+  // Headless.Description does not render HTML passed via dangerouslySetInnerHTML.
+  // Use a native <p> with the same data-slot/classes as Headless so layout matches plain descriptions.
+  if (typeof children === 'string' && descriptionLooksLikeHtml(children)) {
+    return (
+      <p
+        data-slot="description"
+        {...props}
+        className={classNames}
+        dangerouslySetInnerHTML={{ __html: children }}
+      />
+    )
+  }
+
   return (
-    <Headless.Description
-      data-slot="description"
-      {...props}
-      className={clsx(className, 'pb-2 text-base/6 text-neutral-500 data-disabled:opacity-50 sm:text-sm/6 dark:text-neutral-400')}
-    />
+    <Headless.Description data-slot="description" {...props} className={classNames}>
+      {children}
+    </Headless.Description>
   )
 }
 

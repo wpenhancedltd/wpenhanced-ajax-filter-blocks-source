@@ -1,11 +1,14 @@
 // common/fieldsets/color-fieldset.jsx
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { RgbaColorPicker } from 'react-colorful'
 import { Dialog } from '@headlessui/react'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
 import { useShowIf } from '@/common/helpers/useShowIf'
+
+/** Neutral picker default when no color is set (stable reference — do not recreate per render). */
+const PICKER_FALLBACK = { r: 255, g: 255, b: 255, a: 1 }
 
 /**
  * ColorFieldset
@@ -21,7 +24,7 @@ import { useShowIf } from '@/common/helpers/useShowIf'
  * - showIf?: rule | (values)=>boolean
  * - resetOnHide?: true | {r,g,b,a} | string  // true => set undefined; object/string => set that value when hidden
  * - mountWhenHidden?: boolean               // keep mounted (disabled) when hidden
- * - defaultColor?: {r,g,b,a} | string       // fallback when empty; default: {255,0,0,1}
+ * - defaultColor?: {r,g,b,a} | string | null // fallback when empty; default: null (no color)
  * - allowClear?: boolean                    // show "Clear" button to set undefined
  */
 export function ColorFieldset({
@@ -35,7 +38,7 @@ export function ColorFieldset({
   showIf,
   resetOnHide,
   mountWhenHidden = true,
-  defaultColor = { r: 255, g: 0, b: 0, a: 1 },
+  defaultColor = null,
   allowClear = false,
   ...props
 }) {
@@ -48,7 +51,7 @@ export function ColorFieldset({
   const isControlled = value !== undefined
   const external = isControlled ? value : ctxVal
 
-  // Normalize to RGBA object
+  // Normalize to RGBA object, or null when unset
   const normalizedExternal = useMemo(
     () => normalizeColor(external, defaultColor),
     [external, defaultColor]
@@ -57,6 +60,8 @@ export function ColorFieldset({
   // Local UI state for the picker (so the modal feels snappy)
   const [modalOpen, setModalOpen] = useState(false)
   const [rgba, setRgba] = useState(normalizedExternal)
+  const [pickerDraft, setPickerDraft] = useState(PICKER_FALLBACK)
+  const wasModalOpen = useRef(false)
 
   // Sync local state when external value changes
   useEffect(() => {
@@ -69,30 +74,45 @@ export function ColorFieldset({
   // Reset the value when hiding, if requested
   useEffect(() => {
     if (wasVisible.current && !visible && resetOnHide !== undefined && id) {
-      const next =
-        resetOnHide === true
-          ? undefined
-          : normalizeColor(resetOnHide, defaultColor)
-      setValue(id, next)
+      if (resetOnHide === true) {
+        setValue(id, '')
+      } else {
+        const next = normalizeColor(resetOnHide, defaultColor)
+        setValue(id, next ? toRgbaString(next) : '')
+      }
     }
     wasVisible.current = visible
   }, [visible, resetOnHide, id, setValue, defaultColor])
 
-  const handleRgbaChange = useCallback(
-    (newRgba) => {
-      setRgba(newRgba)
+  const persistColor = useCallback(
+    (nextRgba) => {
+      const stored = nextRgba ? toRgbaString(nextRgba) : ''
+      setRgba(nextRgba)
       if (isControlled) {
-        onChange?.(newRgba)
+        onChange?.(stored || undefined)
       } else if (id) {
-        setValue(id, newRgba)
+        setValue(id, stored)
       }
     },
     [id, isControlled, onChange, setValue]
   )
 
+  // Initialize draft only when the modal opens — not on every re-render while open.
+  useEffect(() => {
+    if (modalOpen && !wasModalOpen.current) {
+      setPickerDraft(rgba ?? PICKER_FALLBACK)
+    }
+    wasModalOpen.current = modalOpen
+  }, [modalOpen, rgba])
+
+  const clearColor = useCallback(() => {
+    persistColor(null)
+  }, [persistColor])
+
   if (!mountWhenHidden && showIf && !visible) return null
   const disabledAll = !visible && mountWhenHidden
-  const swatch = toRgbaString(rgba)
+  const hasColor = Boolean(rgba)
+  const swatch = hasColor ? toRgbaString(rgba) : null
 
   return (
     <Field hidden={showIf && !visible} aria-hidden={showIf && !visible} {...props}>
@@ -100,7 +120,7 @@ export function ColorFieldset({
         {label && (
           <Label htmlFor={id}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
         <div className="flex items-center gap-3">
@@ -113,10 +133,7 @@ export function ColorFieldset({
             <button
               type="button"
               className="text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-              onClick={() => {
-                if (isControlled) onChange?.(undefined)
-                else if (id) setValue(id, undefined)
-              }}
+              onClick={clearColor}
               disabled={disabledAll}
             >
               Clear
@@ -125,21 +142,26 @@ export function ColorFieldset({
         </div>
       </div>
 
-      {description && <Description>{description}</Description>}
-
       <button
         type="button"
         className="inline-flex items-center gap-2 mt-2"
-        onClick={() => setModalOpen(true)}
+        onClick={() => {
+          setPickerDraft(rgba ?? PICKER_FALLBACK)
+          setModalOpen(true)
+        }}
         disabled={disabledAll}
         style={{ outline: 'none' }}
       >
         <span
-          className="inline-block w-8 h-8 rounded-full border border-gray-300 shadow dark:border-neutral-700"
-          style={{ background: swatch }}
+          className={`inline-block w-8 h-8 rounded-full border shadow dark:border-neutral-700 ${
+            hasColor
+              ? 'border-gray-300'
+              : 'border-dashed border-gray-300 bg-[linear-gradient(45deg,#e5e7eb_25%,transparent_25%,transparent_75%,#e5e7eb_75%,#e5e7eb),linear-gradient(45deg,#e5e7eb_25%,transparent_25%,transparent_75%,#e5e7eb_75%,#e5e7eb)] [background-size:8px_8px] [background-position:0_0,4px_4px] dark:border-neutral-600'
+          }`}
+          style={hasColor ? { background: swatch } : undefined}
         />
-        <span className="text-sm dark:text-white">
-          {swatch}
+        <span className={`text-sm ${hasColor ? 'dark:text-white' : 'text-neutral-500 dark:text-neutral-400'}`}>
+          {hasColor ? swatch : 'No color selected'}
         </span>
       </button>
 
@@ -147,22 +169,20 @@ export function ColorFieldset({
         <div className="fixed inset-0 bg-black/30" aria-hidden="true" onClick={() => setModalOpen(false)} />
         <div className="fixed inset-0 flex items-center justify-center">
           <Dialog.Panel className="bg-white dark:bg-neutral-900 rounded-lg p-6 shadow-xl max-w-xs w-full">
-            <RgbaColorPicker color={rgba} onChange={handleRgbaChange} />
+            <RgbaColorPicker color={pickerDraft} onChange={setPickerDraft} />
             <div className="mt-4 flex items-center gap-2">
               <span
                 className="inline-block w-8 h-8 rounded-full border border-gray-300 dark:border-neutral-700"
-                style={{ background: toRgbaString(rgba) }}
+                style={{ background: toRgbaString(pickerDraft) }}
               />
-              <span className="text-sm dark:text-white">{toRgbaString(rgba)}</span>
+              <span className="text-sm dark:text-white">{toRgbaString(pickerDraft)}</span>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {allowClear && (
                 <button
                   className="px-4 py-1.5 rounded border border-neutral-300 dark:border-neutral-700"
                   onClick={() => {
-                    const next = undefined
-                    if (isControlled) onChange?.(next)
-                    else if (id) setValue(id, next)
+                    clearColor()
                     setModalOpen(false)
                   }}
                 >
@@ -171,7 +191,14 @@ export function ColorFieldset({
               )}
               <button
                 className="col-span-2 px-4 py-1.5 rounded bg-indigo-600 text-white font-semibold text-sm w-full"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  if (!rgba && isEqualRgba(pickerDraft, PICKER_FALLBACK)) {
+                    setModalOpen(false)
+                    return
+                  }
+                  persistColor(pickerDraft)
+                  setModalOpen(false)
+                }}
               >
                 Done
               </button>
@@ -199,7 +226,12 @@ function expandHex3(hex) {
 
 function parseCssColor(str) {
   if (typeof str !== 'string') return null
-  const s = str.trim()
+  let s = str.trim()
+  // Classic Divi et_color_palette values may be wrapped in pipes, e.g. |#96588a|
+  if (s.includes('|')) {
+    s = s.replace(/\|/g, '').trim()
+    if (!s) return null
+  }
 
   // #rgb or #rrggbb
   const hex3 = /^#([0-9a-fA-F]{3})$/.exec(s)
@@ -229,6 +261,12 @@ function parseCssColor(str) {
   return null
 }
 
+function isEmptyColorInput(input) {
+  if (input === undefined || input === null) return true
+  if (typeof input === 'string' && input.trim() === '') return true
+  return false
+}
+
 function normalizeColor(input, fallback) {
   // rgba object
   if (isObj(input) && 'r' in input && 'g' in input && 'b' in input) {
@@ -241,8 +279,18 @@ function normalizeColor(input, fallback) {
   // CSS string
   const parsed = parseCssColor(input)
   if (parsed) return parsed
-  // fallback
-  const fb = parseCssColor(fallback) || (isObj(fallback) ? fallback : { r: 255, g: 0, b: 0, a: 1 })
+
+  if (isEmptyColorInput(input)) {
+    if (fallback === null || fallback === undefined) return null
+    const fbEmpty = parseCssColor(fallback) || (isObj(fallback) ? fallback : null)
+    return fbEmpty
+      ? { r: fbEmpty.r, g: fbEmpty.g, b: fbEmpty.b, a: fbEmpty.a ?? 1 }
+      : null
+  }
+
+  if (fallback === null || fallback === undefined) return null
+  const fb = parseCssColor(fallback) || (isObj(fallback) ? fallback : null)
+  if (!fb) return null
   return { r: fb.r, g: fb.g, b: fb.b, a: fb.a ?? 1 }
 }
 

@@ -1,4 +1,7 @@
 import React from 'react'
+import { activateBodycommerceSection } from '@/specific/components/bodycommerce-sidebar'
+import { activateBodycommerceGroupTab } from '@/specific/pages/settings-tab-fields'
+import { groupNameToSlug } from '@/specific/group-slug'
 
 /**
  * SettingLink - A component that creates a clickable link to scroll to another setting
@@ -33,26 +36,37 @@ export function SettingLink({ settingId, children, className = '' }) {
     if (element) {
       // Check if the element is in a hidden tab
       const tabPanel = element.closest('[data-tab]')
+      const tabValue = tabPanel?.getAttribute('data-tab')
+      const groupPanel = element.closest('[data-debc-group-panel]')
+      const groupSlug = groupPanel?.getAttribute('data-debc-group-panel')
+      const needsGroupSwitch =
+        groupSlug && groupPanel && (groupPanel.offsetParent === null || tabPanel?.classList.contains('hidden'))
+
+      if (needsGroupSwitch && groupSlug) {
+        activateBodycommerceGroupTab(groupSlug)
+        setTimeout(() => scrollToElement(element), 80)
+        return
+      }
+
       if (tabPanel && tabPanel.classList.contains('hidden')) {
-        // Get the tab value
-        const tabValue = tabPanel.getAttribute('data-tab')
-        
-        // Find and click the corresponding tab button
-        // Tabs component uses buttons with text matching the tab name
-        const tabButtons = document.querySelectorAll('button[type="button"][aria-current]')
-        
-        // Also check for tabs without aria-current (inactive tabs)
+        if (tabValue && activateBodycommerceSection(tabValue)) {
+          setTimeout(() => scrollToElement(element), 80)
+          return
+        }
+
         const allTabButtons = document.querySelectorAll('nav[aria-label="Tabs"] button')
-        
+
         for (const btn of allTabButtons) {
-          // Check if this button's text matches the tab value (case-insensitive)
           if (btn.textContent.toLowerCase() === tabValue.toLowerCase()) {
             btn.click()
             break
           }
+          if (groupNameToSlug(btn.textContent?.trim() || '') === tabValue?.toLowerCase()) {
+            btn.click()
+            break
+          }
         }
-        
-        // Wait for React to re-render, then scroll
+
         setTimeout(() => {
           scrollToElement(element)
         }, 50)

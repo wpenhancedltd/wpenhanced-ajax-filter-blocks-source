@@ -104,7 +104,7 @@ export default function AcfSettings({
                 onReset={resetSettings}
             />
 
-            {applyFilters('daf_fpi_acf_map_settings_controls', null, {
+            {applyFilters('divi_ajax_filter_fpi_acf_map_settings_controls', null, {
                 setAttributes,
                 filterTaxonomies,
                 fetchedACFFields,

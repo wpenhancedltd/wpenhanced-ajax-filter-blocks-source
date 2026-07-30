@@ -150,6 +150,7 @@ export function LicenseFieldset({
         },
         body: JSON.stringify({
           plugin: plugin,
+          plugin_id: plugin_id,
         }),
       });
 

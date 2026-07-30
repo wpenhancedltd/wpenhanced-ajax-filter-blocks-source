@@ -18,7 +18,8 @@
 import { pluginConfig } from './nav-items';
 
 // Dynamically discover all page components
-const pageModules = import.meta.glob('./pages/**/*.{jsx,tsx}', { eager: true });
+// Top-level page components only (exclude ./pages/sections/* helpers).
+const pageModules = import.meta.glob('./pages/*.{jsx,tsx}', { eager: true });
 
 /**
  * Convert file path to page slug

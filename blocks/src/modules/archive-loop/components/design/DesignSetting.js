@@ -10,6 +10,7 @@ import ButtonCartSetting from './ButtonCartSetting';
 import GridListButtonSetting from './GridListButtonSetting';
 import LoopTemplateSettings from './LoopTemplateSettings';
 import PreloaderSetting from './PreloaderSetting';
+import NoResultsTextSetting from './NoResultsTextSetting';
 import Sizing from '../../../global/Sizing';
 import Spacing from '../../../global/Spacing';
 import Border from '../../../global/Border';
@@ -160,6 +161,10 @@ export default function DesignSetting({
                 attributes={attributes}
                 setAttributes={setAttributes}
             />
+            <NoResultsTextSetting
+                attributes={attributes}
+                setAttributes={setAttributes}
+            />
             {loadMoreEnable === 'pagination' && (
                 <>
                     <PaginationSetting
@@ -175,7 +180,7 @@ export default function DesignSetting({
             )}
 
             {applyFilters(
-                'daf_al_button_loadmore_setting_design_controls',
+                'divi_ajax_filter_al_button_loadmore_setting_design_controls',
                 null,
                 {
                     loadMoreEnable,
@@ -202,7 +207,7 @@ export default function DesignSetting({
                 />
             )}
             
-             {applyFilters('daf_al_grid_list_button_setting_design_controls', null, {
+             {applyFilters('divi_ajax_filter_al_grid_list_button_setting_design_controls', null, {
                 gridStyle,
                 GridListButtonSetting,
                 attributes,

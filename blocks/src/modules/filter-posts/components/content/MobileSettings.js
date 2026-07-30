@@ -23,6 +23,7 @@ export default function MobileSettings({
 }) {
     const {
         toggle,
+        toggleIncludeTablet,
         toggleStyle,
         toggleAutoClose,
         toggleText,
@@ -36,6 +37,7 @@ export default function MobileSettings({
     const resetSettings = () => {
         setAttributes({
             toggle: blockJSON.attributes.toggle.default,
+            toggleIncludeTablet: blockJSON.attributes.toggleIncludeTablet.default,
             toggleStyle: blockJSON.attributes.toggleStyle.default,
             toggleAutoClose: blockJSON.attributes.toggleAutoClose.default,
             toggleText: blockJSON.attributes.toggleText.default,
@@ -56,6 +58,7 @@ export default function MobileSettings({
     const isDifferentFromDefault = () => {
         return (
             toggle !== blockJSON.attributes.toggle.default ||
+            toggleIncludeTablet !== blockJSON.attributes.toggleIncludeTablet.default ||
             toggleStyle !== blockJSON.attributes.toggleStyle.default ||
             toggleAutoClose !== blockJSON.attributes.toggleAutoClose.default ||
             toggleText !== blockJSON.attributes.toggleText.default ||
@@ -89,7 +92,7 @@ export default function MobileSettings({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Toggle Whole Filter?',
@@ -115,7 +118,7 @@ export default function MobileSettings({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fp_mobile_toggle_whole_filter_control',
+                        'divi_ajax_filter_fp_mobile_toggle_whole_filter_control',
                         <ToggleControl
                             checked={false}
                             onChange={onChangeToggleControl('toggle')}
@@ -128,10 +131,12 @@ export default function MobileSettings({
             </Flex>
 
             {applyFilters(
-                'daf_fp_mobile_toggle_whole_filter_related_controls',
+                'divi_ajax_filter_fp_mobile_toggle_whole_filter_related_controls',
                 null,
                 {
                     toggle,
+                    toggleIncludeTablet,
+                    toggleIndividualItems,
                     setAttributes,
                     toggleStyle,
                     toggleAutoClose,
@@ -154,7 +159,7 @@ export default function MobileSettings({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Toggle Individual Items?',
@@ -180,7 +185,7 @@ export default function MobileSettings({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_fp_mobile_toggle_individual_items_control',
+                        'divi_ajax_filter_fp_mobile_toggle_individual_items_control',
                         <ToggleControl
                             checked={false}
                             onChange={onChangeToggleControl(
@@ -195,7 +200,7 @@ export default function MobileSettings({
             </Flex>
 
             {applyFilters(
-                'daf_fp_mobile_toggle_whole_filter_button_icon_control',
+                'divi_ajax_filter_fp_mobile_toggle_whole_filter_button_icon_control',
                 null,
                 {
                     toggle,
@@ -206,7 +211,7 @@ export default function MobileSettings({
             )}
 
             {applyFilters(
-                'daf_fp_mobile_toggle_whole_filter_sticky_toggle_position_control',
+                'divi_ajax_filter_fp_mobile_toggle_whole_filter_sticky_toggle_position_control',
                 null,
                 {
                     toggleStyle,

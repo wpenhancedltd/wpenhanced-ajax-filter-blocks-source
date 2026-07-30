@@ -230,6 +230,25 @@
     opacity: 1
 }
 
+/*
+ * Enable Overlay sits on the Archive Loop module. Divi's module:hover .et_overlay
+ * rule would show every product icon at once — only reveal the hovered image.
+ */
+.et-db #et-boc .et-l .et_pb_de_mach_archive_loop.et_pb_has_overlay:not(.et_pb_image):hover .et_overlay,
+.et-db #et-boc .et-l .de_ajax_filter_archive_loop.et_pb_has_overlay:not(.et_pb_image):hover .et_overlay,
+.et_pb_de_mach_archive_loop.et_pb_has_overlay:hover .et_overlay,
+.de_ajax_filter_archive_loop.et_pb_has_overlay:hover .et_overlay {
+    opacity: 0 !important;
+    z-index: -1 !important;
+}
+.et-db #et-boc .et-l .et_pb_de_mach_archive_loop.et_pb_has_overlay .et_shop_image:hover .et_overlay,
+.et-db #et-boc .et-l .de_ajax_filter_archive_loop.et_pb_has_overlay .et_shop_image:hover .et_overlay,
+.et_pb_de_mach_archive_loop.et_pb_has_overlay .et_shop_image:hover .et_overlay,
+.de_ajax_filter_archive_loop.et_pb_has_overlay .et_shop_image:hover .et_overlay {
+    opacity: 1 !important;
+    z-index: 3 !important;
+}
+
 .et_overlay {
     z-index: -1;
     position: absolute;
@@ -1411,18 +1430,18 @@ p.divi-filter-result-count.result_count_bottom {
 .load-2 .spinner,
 .load-3 .spinner,
 .load-4 .lines,
-.load-4 .spinner,
+.load-4 .spinner:not(.donut-cont),
 .load-5 .lines,
-.load-5 .spinner,
+.load-5 .spinner:not(.donutmulti-cont),
 .load-6 .lines,
-.load-6 .spinner {
+.load-6 .spinner:not(.ripple-cont) {
     display: none;
 }
 
 .load-4 .donut-cont,
 .load-5 .donutmulti-cont,
 .load-6 .ripple-cont {
-    display: block;
+    display: block !important;
 }
 
 .spinner {
@@ -1547,7 +1566,9 @@ p.divi-filter-result-count.result_count_bottom {
     border: none !important;
     padding: 0px !important;
 }
-.et_pb_blog_grid h2 {
+/* Loop Templates only — not custom loop layout Post Title (.de_title_module). */
+.et_pb_blog_grid .et_pb_post h2,
+.et_pb_blog_grid .daf-template-loop h2 {
     font-size: 26px ;
 }
 

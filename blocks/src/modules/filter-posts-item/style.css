@@ -401,15 +401,60 @@ html body .divi-filter-container .et_pb_de_mach_search_posts_item .divi-filter-i
 .divi-filter-item.show-empty span.et_pb_contact_field_radio.empty {
     display: block !important;
 }
-.inline_checkboxes .divi-filter-item.show-empty span.et_pb_contact_field_radio.empty {
+
+.divi-filter-item.show-empty span.et_pb_contact_field_radio.empty.daf-empty-hidden {
+    display: none !important;
+}
+
+.inline_checkboxes .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden) {
     display: inline-block !important;
+}
+
+.inline_checkboxes .divi-filter-item.show-empty span.et_pb_contact_field_radio.empty:not(.daf-empty-hidden) {
+    display: inline-block !important;
+}
+
+.inline_checkboxes .divi-filter-item.show-empty span.et_pb_contact_field_radio.empty.daf-empty-hidden {
+    display: none !important;
 }
 .attribute_swatch_filter .radio-count {
     display: none !important;
 }
 
-.inline_checkboxes .et_pb_contact_field_radio {
+/* Inline layout for checkbox/radio options. Overrides Divi theme block display and Divi Machine flex:1. */
+.inline_checkboxes .divi-filter-item,
+.inline_checkboxes .et_pb_contact_field_options_list.divi-filter-item {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    gap: 0.5em 1.25em;
+    width: 100%;
+}
+
+.inline_checkboxes .divi-filter-item > .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .divi-filter-item > span.et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .et_pb_contact_field_options_list.divi-filter-item .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .divi-filter-item.divi-checkboxmulti > .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .divi-filter-item.divi-checkboxsingle > .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .check_radio_normal .divi-filter-item .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .divi-radio-normal .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden),
+.inline_checkboxes .divi-radio-tick_box .et_pb_contact_field_radio:not(.empty):not(.daf-empty-hidden) {
+    flex: 0 0 auto !important;
     display: inline-block !important;
+    max-width: 100%;
+}
+
+/* Keep empty options hidden after inline layout rules (equal/higher specificity + later order). */
+.inline_checkboxes .divi-filter-item span.et_pb_contact_field_radio.empty,
+.inline_checkboxes .divi-filter-item span.et_pb_contact_field_radio.daf-empty-hidden,
+.inline_checkboxes .check_radio_normal .divi-filter-item .et_pb_contact_field_radio.empty,
+.inline_checkboxes .check_radio_normal .divi-filter-item .et_pb_contact_field_radio.daf-empty-hidden,
+.inline_checkboxes .divi-radio-normal .et_pb_contact_field_radio.empty,
+.inline_checkboxes .divi-radio-normal .et_pb_contact_field_radio.daf-empty-hidden,
+.inline_checkboxes .divi-radio-tick_box .et_pb_contact_field_radio.empty,
+.inline_checkboxes .divi-radio-tick_box .et_pb_contact_field_radio.daf-empty-hidden {
+    display: none !important;
 }
 
 .divi-filter-item span.et_pb_contact_field_radio .radio-count {
@@ -569,13 +614,13 @@ body.et-fb .divi-filter-item .irs--sharp .irs-to {
     box-sizing: border-box;
 }
 @media (max-width: 479px) {
-    .et_pb_blog_grid h2 {
+    .et_pb_blog_grid .et_pb_post h2,
+    .et_pb_blog_grid .daf-template-loop h2 {
         font-size: 16px;
         padding-bottom: 0
     }
 }
 @media (max-width: 768px) {
-    .divi-location-fullwidth .inline_checkboxes .divi-filter-item,
     .inline_checkboxes .divi-filter-item > form {
         display: block !important;
     }
@@ -631,6 +676,58 @@ body.et-fb .divi-filter-item .irs--sharp .irs-to {
     }
 }
 
+@media (min-width: 769px) and (max-width: 980px) {
+    .toggle_mobile.toggle_mobile_tablet #divi_filter {
+        display: none;
+        padding-top: 25px;
+    }
+
+    .toggle_mobile_tablet.divi-filer-toggle-mob .divi-hide {
+        display: block !important;
+    }
+
+    .toggle_mobile_tablet.divi-filer-toggle-mob .divi-filter-item,
+    .toggle_mobile_tablet.divi-filer-toggle-mob .limit_filter_text {
+        opacity: 0;
+        height: 0;
+        display: none;
+    }
+
+    .toggle_mobile_tablet.divi-filer-toggle-mob .et_pb_contact_field_options_title {
+        cursor: pointer;
+        position: relative;
+        padding-bottom: 0;
+    }
+
+    .toggle_mobile_tablet.divi-filer-toggle-mob .et_pb_contact_field_options_title::after {
+        font-family: ETmodules !important;
+        position: absolute;
+        top: 50%;
+        right: 0;
+        font-size: 17px;
+        content: "˅";
+        transition: transform 0.3s ease-in-out;
+        transform: translateY(-50%);
+    }
+
+    .toggle_mobile_tablet .visible .divi-filter-item {
+        display: block !important;
+        opacity: 1;
+        height: auto;
+        transition: all 0.3s ease-in-out;
+    }
+
+    .toggle_mobile_tablet .visible:not(.limit_show_all) .showmore {
+        display: table;
+        opacity: 1;
+        height: auto;
+    }
+
+    .toggle_mobile_tablet.divi-filer-toggle-mob .et_pb_contact_field_options_title::after {
+        display: block !important;
+    }
+}
+
 #divi_filter .select2-selection__arrow {
     display: none !important;
 }
@@ -661,10 +758,9 @@ body.et-fb .divi-filter-item .irs--sharp .irs-to {
     -moz-appearance: none;
     -webkit-appearance: none;
     appearance: none;
-    border-radius: 0;
 }
 
-.et_pb_contact_field[data-type=select]:after {
+.et_pb_contact_field[data-type=select]:not(.daf-select-is-multiselect):after {
     content: "";
     position: absolute;
     top: 50%;
@@ -677,6 +773,17 @@ body.et-fb .divi-filter-item .irs--sharp .irs-to {
     border-top-color: #666;
     margin-top: 3px;
     pointer-events: none;
+}
+
+.et_pb_contact_field.daf-select-is-multiselect[data-type=select]:after,
+.et_pb_contact_field[data-type=select].daf-select-is-multiselect:after {
+    display: none !important;
+    content: none !important;
+    border: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    pointer-events: none !important;
 }
 .et_pb_checkbox_select_wrapper label.et_pb_contact_select {
     width: 100%;

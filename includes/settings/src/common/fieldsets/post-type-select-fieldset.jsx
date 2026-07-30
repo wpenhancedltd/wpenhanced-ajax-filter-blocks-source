@@ -1,6 +1,6 @@
 // common/fieldsets/post-type-select-fieldset.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { Combobox, ComboboxLabel, ComboboxOption } from '@/common/components/combobox'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
@@ -68,7 +68,10 @@ export function PostTypeSelectFieldset({
     if (!postType) return
     setError(null)
 
-    const fb = typeof window !== 'undefined' ? window.wpeSettingsPostListFallback : null
+    const fb =
+      typeof window !== 'undefined'
+        ? window.deSettingsPostListFallback || window.wpeSettingsPostListFallback
+        : null
     if (!fb || !fb.url || !fb.action || !fb.nonce) {
       setError('Post list not configured')
       setPosts([])
@@ -194,12 +197,10 @@ export function PostTypeSelectFieldset({
         {label && (
           <Label htmlFor={selectId}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
       </div>
-
-      {description && <Description>{description}</Description>}
 
       <div className="flex gap-2 items-center">
         <div className="flex-1">

@@ -28,7 +28,7 @@ export default function TermsTab({
     includeTaxonomyTerms,
     toggleTaxonomyTerm,
 }) {
-    const isWooActive = window.baf_global_data?.isWooActive || false;
+    const isWooActive = window.divi_ajax_filter_global_data?.isWooActive || false;
     
     const {
         postIncludeCategories,
@@ -153,7 +153,7 @@ export default function TermsTab({
                         <strong>{__('Brand Filter', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__('Brand Filter', 'divi-ajax-filter')}
                                 />
@@ -172,7 +172,7 @@ export default function TermsTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_brand_filter_control',
+                        'divi_ajax_filter_al_brand_filter_control',
                         <p style={{ color: '#999', fontStyle: 'italic' }}>
                             {__('Upgrade to PRO to unlock brand filtering', 'divi-ajax-filter')}
                         </p>,
@@ -257,14 +257,14 @@ export default function TermsTab({
                 )}
 
             {applyFilters(
-                'daf_al_include_terms_and_logic_control',
+                'divi_ajax_filter_al_include_terms_and_logic_control',
                 <Flex direction='column' gap='8px' style={{ marginBottom: '16px' }}>
                     <FlexItem style={{ maxWidth: '100%' }}>
                         <Flex justify='space-between' align='center'>
                             <span>{__('Use AND Logic', 'divi-ajax-filter')}</span>
                             <div>
                                 {applyFilters(
-                                    'daf_upgrade_to_pro_control',
+                                    'divi_ajax_filter_upgrade_to_pro_control',
                                     <UpgradeToPro title={__('Term AND Logic', 'divi-ajax-filter')} />
                                 )}
                                 <Tooltip text={__('Posts must match ALL selected terms.', 'divi-ajax-filter')}>
@@ -289,7 +289,7 @@ export default function TermsTab({
                 <strong>{__('Include ACF Field', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Include ACF Field', 'divi-ajax-filter')}
                         />
@@ -308,7 +308,7 @@ export default function TermsTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_post_include_acf_name_control',
+                'divi_ajax_filter_al_post_include_acf_name_control',
                 renderSelect(
                     '',
                     postIncludeACFName,
@@ -319,7 +319,7 @@ export default function TermsTab({
             )}
             {postIncludeACFName &&
                 postIncludeACFName != 'none' &&
-                applyFilters('daf_al_post_include_acf_value_control', null, {
+                applyFilters('divi_ajax_filter_al_post_include_acf_value_control', null, {
                     postIncludeACFValue,
                     setAttributes,
                 })}

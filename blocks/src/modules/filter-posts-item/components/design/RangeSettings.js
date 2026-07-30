@@ -158,7 +158,7 @@ export default function RangeSettings({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_fpi_range_appearance_control',
+                'divi_ajax_filter_fpi_range_appearance_control',
                 <SelectControl
                     value={rangeAppearance}
                     options={[

@@ -30,6 +30,8 @@ export default function ElementSettingsPanel({
         loadMoreScrollToOffset,
         loadMoreText,
         loadMoreTextLoading,
+        useCustomPaginationParam,
+        customPaginationParam,
         showSortingMenu,
         resultCountEnable,
         resultCountPosition,
@@ -77,6 +79,10 @@ export default function ElementSettingsPanel({
             loadMoreText !== blockJSON.attributes.loadMoreText.default ||
             loadMoreTextLoading !==
                 blockJSON.attributes.loadMoreTextLoading.default ||
+            useCustomPaginationParam !==
+                blockJSON.attributes.useCustomPaginationParam.default ||
+            customPaginationParam !==
+                blockJSON.attributes.customPaginationParam.default ||
             showSortingMenu !== blockJSON.attributes.showSortingMenu.default ||
             resultCountEnable !==
                 blockJSON.attributes.resultCountEnable.default ||
@@ -124,6 +130,10 @@ export default function ElementSettingsPanel({
             loadMoreText: blockJSON.attributes.loadMoreText.default,
             loadMoreTextLoading:
                 blockJSON.attributes.loadMoreTextLoading.default,
+            useCustomPaginationParam:
+                blockJSON.attributes.useCustomPaginationParam.default,
+            customPaginationParam:
+                blockJSON.attributes.customPaginationParam.default,
             showSortingMenu: blockJSON.attributes.showSortingMenu.default,
             resultCountEnable: blockJSON.attributes.resultCountEnable.default,
             resultCountPosition:
@@ -181,7 +191,7 @@ export default function ElementSettingsPanel({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_al_load_more_enable_control',
+                'divi_ajax_filter_al_load_more_enable_control',
                 <SelectControl
                     value={loadMoreEnable}
                     options={filteredOptions}
@@ -216,7 +226,7 @@ export default function ElementSettingsPanel({
                         </Tooltip>
                     </p>
                     {applyFilters(
-                        'daf_al_pagination_position_control',
+                        'divi_ajax_filter_al_pagination_position_control',
                         <SelectControl
                             value={paginationPosition}
                             options={[
@@ -245,6 +255,65 @@ export default function ElementSettingsPanel({
                             __next40pxDefaultSize={true}
                         />,
                         { paginationPosition, setAttributes }
+                    )}
+
+                    <Flex
+                        direction='column'
+                        gap='8px'
+                        style={{ marginBottom: '16px' }}
+                        justify='flex-start'
+                    >
+                        <FlexItem isBlock={true}>
+                            <Flex justify='space-between' align='center'>
+                                <span>
+                                    {__(
+                                        'Use Custom Pagination Parameter',
+                                        'divi-ajax-filter'
+                                    )}
+                                </span>
+                                <Tooltip
+                                    text={__(
+                                        'Use your own URL segment before "_page" so this loop does not share the same page number as another archive loop on the page.',
+                                        'divi-ajax-filter'
+                                    )}
+                                >
+                                    <span
+                                        className='dashicons dashicons-editor-help'
+                                        style={{ cursor: 'pointer' }}
+                                    />
+                                </Tooltip>
+                            </Flex>
+                        </FlexItem>
+                        <FlexItem style={{ maxWidth: '32px' }}>
+                            <ToggleControl
+                                checked={useCustomPaginationParam}
+                                onChange={(value) =>
+                                    setAttributes({
+                                        useCustomPaginationParam: value,
+                                    })
+                                }
+                                __nextHasNoMarginBottom={true}
+                            />
+                        </FlexItem>
+                    </Flex>
+
+                    {useCustomPaginationParam && (
+                        <TextControl
+                            label={__(
+                                'Pagination Parameter',
+                                'divi-ajax-filter'
+                            )}
+                            help={__(
+                                'Letters, numbers, dashes, and underscores only. The URL will look like ?yourtext_page=2.',
+                                'divi-ajax-filter'
+                            )}
+                            value={customPaginationParam || ''}
+                            onChange={(value) =>
+                                setAttributes({ customPaginationParam: value })
+                            }
+                            __nextHasNoMarginBottom={true}
+                            __next40pxDefaultSize={true}
+                        />
                     )}
 
                     <Flex
@@ -330,7 +399,7 @@ export default function ElementSettingsPanel({
             )}
 
             {loadMoreEnable === 'on' &&
-                applyFilters('daf_al_load_more_enable_on_control', null, {
+                applyFilters('divi_ajax_filter_al_load_more_enable_on_control', null, {
                     loadMoreText,
                     loadMoreTextLoading,
                     setAttributes,

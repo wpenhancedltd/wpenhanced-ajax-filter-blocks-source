@@ -1,0 +1,488 @@
+/**
+ * Live search: inline loading indicator next to the visible search field.
+ */
+.dmach-live-search__field {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dmach-live-search__field > input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.dmach-live-search__field--busy > input {
+  padding-right: 2.5rem;
+}
+
+.dmach-live-search__loading {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  z-index: 1;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+}
+
+.dmach-live-search__loading[hidden] {
+  display: none;
+}
+
+.dmach-live-search__loading::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0.16rem solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.5;
+  animation: dmach-live-search-spin 0.65s linear infinite;
+  color: inherit;
+}
+
+.dmach-live-search__field--busy .dmach-live-search__loading {
+  color: #666;
+}
+
+@keyframes dmach-live-search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Suggestion list shell (Search Posts + site forms) */
+.dmach-live-search-scope,
+.dmach-live-search__shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* Light default theme; design colors override via inline props on `.dmach-live-search-scope` (set from module Design). */
+.dmach-live-search-scope {
+  --dmach-ls-panel-bg: #ffffff;
+  --dmach-ls-panel-border: rgba(0, 0, 0, 0.12);
+  --dmach-ls-panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --dmach-ls-head-fg: rgba(0, 0, 0, 0.6);
+  --dmach-ls-head-border: rgba(0, 0, 0, 0.08);
+  --dmach-ls-foot-bg: rgba(0, 0, 0, 0.02);
+  --dmach-ls-foot-border: rgba(0, 0, 0, 0.08);
+  --dmach-ls-btn-fg: #1e1e1e;
+  --dmach-ls-btn-bg: #ffffff;
+  --dmach-ls-btn-border: rgba(0, 0, 0, 0.18);
+  --dmach-ls-btn-hover-bg: rgba(0, 0, 0, 0.04);
+  --dmach-ls-title: #1e1e1e;
+  --dmach-ls-muted: rgba(0, 0, 0, 0.65);
+  --dmach-ls-price: rgba(0, 0, 0, 0.7);
+  --dmach-ls-media-bg: rgba(0, 0, 0, 0.04);
+  --dmach-ls-list-divider: rgba(0, 0, 0, 0.08);
+  --dmach-ls-option-hover: rgba(0, 0, 0, 0.04);
+  --dmach-ls-option-selected: rgba(0, 0, 0, 0.06);
+}
+
+/* Positioning context for `top: 100%` on the absolutely positioned panel. */
+.dmach-live-search__anchor {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+}
+
+.search_filter_cont[data-type="search"] .divi-filter-item {
+  align-items: flex-start;
+  align-self: start;
+}
+
+.divi-filter-item .dmach-live-search__anchor {
+  align-self: flex-start;
+  flex-grow: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+/* While autosuggest REST is in flight, hide the archive loop overlay (not the inline field spinner). */
+body.dmach-ls-autosuggest-busy .filtered-posts-cont .ajax-loading {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.dmach-live-search__field > .dmach-live-search__panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  margin-top: 4px;
+}
+
+.dmach-live-search__panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-top: 4px;
+  max-height: min(70vh, 420px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--dmach-ls-panel-bg, #fff);
+  border: 1px solid var(--dmach-ls-panel-border, rgba(0, 0, 0, 0.12));
+  border-radius: 4px;
+  box-shadow: var(--dmach-ls-panel-shadow, 0 8px 24px rgba(0, 0, 0, 0.12));
+  z-index: 30;
+  color: var(--dmach-ls-title, #1e1e1e);
+}
+
+.dmach-live-search__panel[hidden] {
+  display: none !important;
+}
+
+.dmach-live-search__head {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--dmach-ls-head-fg, rgba(0, 0, 0, 0.6));
+  border-bottom: 1px solid var(--dmach-ls-head-border, rgba(0, 0, 0, 0.08));
+}
+
+.dmach-live-search__head[hidden] {
+  display: none;
+}
+
+.dmach-live-search__section-label {
+  list-style: none;
+  margin: 0;
+  padding: 6px 12px 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: var(--dmach-ls-muted, rgba(0, 0, 0, 0.55));
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dmach-live-search__section-label + .dmach-live-search__option {
+  border-top: none;
+}
+
+.dmach-live-search__option--phrase .dmach-live-search__row-title {
+  font-weight: 500;
+}
+
+.dmach-live-search__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(60vh, 360px);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Centered spinner while paginating inside an open suggestions panel. */
+.dmach-live-search__panel-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  background: var(--dmach-ls-panel-bg, #fff);
+  opacity: 0.88;
+}
+
+.dmach-live-search__panel-loading[hidden] {
+  display: none !important;
+}
+
+.dmach-live-search__panel-loading::before {
+  content: '';
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  box-sizing: border-box;
+  border: 0.2rem solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.65;
+  animation: dmach-live-search-spin 0.65s linear infinite;
+  color: inherit;
+}
+
+.dmach-live-search__panel--busy .dmach-live-search__panel-loading {
+  color: #666;
+}
+
+.dmach-live-search__foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--dmach-ls-foot-border, rgba(0, 0, 0, 0.08));
+  background: var(--dmach-ls-foot-bg, rgba(0, 0, 0, 0.02));
+}
+
+.dmach-live-search__pagination-nav {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.dmach-live-search__page-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+}
+
+.dmach-live-search__page-ellipsis {
+  display: inline-block;
+  padding: 0 2px;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  color: var(--dmach-ls-muted, rgba(0, 0, 0, 0.45));
+  user-select: none;
+  pointer-events: none;
+}
+
+.dmach-live-search__foot[hidden] {
+  display: none;
+}
+
+.dmach-live-search__page-btn {
+  margin: 0;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  cursor: pointer;
+  color: var(--dmach-ls-btn-fg, #1e1e1e);
+  background: var(--dmach-ls-btn-bg, #fff);
+  border: 1px solid var(--dmach-ls-btn-border, rgba(0, 0, 0, 0.18));
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.dmach-live-search__page-btn:hover:not(:disabled) {
+  background: var(--dmach-ls-btn-hover-bg, rgba(0, 0, 0, 0.04));
+}
+
+.dmach-live-search__page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dmach-live-search__page-btn--num {
+  min-width: 2.25em;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.dmach-live-search__page-btn--num.dmach-live-search__page-btn--active:disabled {
+  opacity: 1;
+  cursor: default;
+  font-weight: 600;
+  color: var(--dmach-ls-title, #1e1e1e);
+  background: var(--dmach-ls-btn-hover-bg, rgba(0, 0, 0, 0.06));
+  border-color: var(--dmach-ls-btn-border, rgba(0, 0, 0, 0.22));
+}
+
+.dmach-live-search__loop-host[hidden] {
+  display: none;
+}
+
+.dmach-live-search__loop-host {
+  padding: 8px 0;
+  box-sizing: border-box;
+}
+
+/* Divi builder context shim so scoped loop layout CSS (et-boc / et-l) applies like Ajax Filter. */
+.dmach-live-search__loop-host .dmach-live-search-loop-et-boc,
+.dmach-live-search__loop-host .dmach-live-search-loop-et-l {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dmach-live-search__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.dmach-live-search__row-media {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--dmach-ls-media-bg, rgba(0, 0, 0, 0.04));
+}
+
+.dmach-live-search__row-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dmach-live-search__row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dmach-live-search__row-title {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--dmach-ls-title, #1e1e1e);
+  word-wrap: break-word;
+}
+
+/* Matched query segment in suggestion titles (remainder uses muted weight via --has-hit). */
+.dmach-live-search__row-title.dmach-live-search__row-title--has-hit {
+  font-weight: 400;
+  color: var(--dmach-ls-suggestion-rest, rgba(0, 0, 0, 0.52));
+}
+
+.dmach-live-search__row-title--has-hit .dmach-live-search__query-hit {
+  font-weight: 700;
+  color: var(--dmach-ls-query-hit, #1e40af);
+}
+
+.dmach-live-search__row-excerpt {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--dmach-ls-muted, rgba(0, 0, 0, 0.65));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dmach-live-search__row-price {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  color: var(--dmach-ls-price, var(--dmach-ls-muted, rgba(0, 0, 0, 0.7)));
+}
+
+.dmach-live-search__option--style1 .dmach-live-search__option-inner {
+  min-width: 0;
+}
+
+.dmach-live-search__row-meta {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--dmach-ls-muted, rgba(0, 0, 0, 0.65));
+  word-wrap: break-word;
+}
+
+.dmach-live-search__meta-term-link {
+  color: var(--dmach-ls-title, #1e1e1e);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dmach-live-search__meta-term-link:hover,
+.dmach-live-search__meta-term-link:focus {
+  text-decoration: none;
+}
+
+.dmach-live-search__section-divider {
+  height: 0;
+  margin: 6px 12px;
+  padding: 0;
+  list-style: none;
+  border: 0;
+  border-top: 1px solid var(--dmach-ls-border, rgba(0, 0, 0, 0.12));
+}
+
+.dmach-live-search__list {
+  list-style: none;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.dmach-live-search__list[role='listbox'] {
+  list-style: none;
+}
+
+.dmach-live-search__list[role='listbox'] [role='option'] {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--dmach-ls-list-divider, rgba(0, 0, 0, 0.08));
+  background-clip: padding-box;
+}
+
+.dmach-live-search__list[role='listbox'] [role='option']:last-child {
+  border-bottom: none;
+}
+
+.dmach-live-search__list[role='listbox'] [role='option'][aria-selected='true'] {
+  background-color: var(--dmach-ls-option-selected, rgba(0, 0, 0, 0.06));
+  outline: none;
+}
+
+.dmach-live-search__list[role='listbox'] [role='option']:hover {
+  background-color: var(--dmach-ls-option-hover, rgba(0, 0, 0, 0.04));
+}
+
+.dmach-live-search__empty {
+  padding: 12px 16px;
+  margin: 0;
+  color: var(--dmach-ls-muted, #666);
+  font-size: 14px;
+  line-height: 1.45;
+  list-style: none;
+}
+
+.dmach-live-search__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.dmach-live-search__inline:empty {
+  display: none;
+}

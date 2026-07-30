@@ -1,6 +1,6 @@
 // common/fieldsets/sortable-list-fieldset.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import {
   DndContext,
@@ -158,10 +158,9 @@ export function SortableListFieldset({
       {label && (
         <Label>
           {label}
-          <HelpModal label={label} help={help} />
+          <HelpModal label={label} help={help} description={description} />
         </Label>
       )}
-      {description && <Description>{description}</Description>}
 
       <DndContext
         sensors={sensors}

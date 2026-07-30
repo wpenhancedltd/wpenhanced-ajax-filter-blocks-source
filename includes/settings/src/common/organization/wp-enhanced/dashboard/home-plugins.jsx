@@ -2,6 +2,34 @@ import React, { useEffect, useState } from 'react';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { MoreVertical } from 'lucide-react';
 
+/** wp-admin base URL with trailing slash. */
+function getAdminBase() {
+	if (typeof window === 'undefined') return '';
+	const s = window.diviEngineApiSettings;
+	if (s?.adminUrl) return String(s.adminUrl).replace(/\/?$/, '/');
+	const rest = s?.restUrl;
+	if (rest && typeof rest === 'string') {
+		const trimmed = rest.replace(/\/?$/, '');
+		if (trimmed.endsWith('/wp-json')) {
+			return `${trimmed.slice(0, -'/wp-json'.length)}/wp-admin/`;
+		}
+	}
+	if (window.location?.origin) {
+		return `${window.location.origin}/wp-admin/`;
+	}
+	return '';
+}
+
+function getPluginInstallUrl(wpSlug) {
+	if (!wpSlug) return '';
+	const base = getAdminBase();
+	return base ? `${base}plugin-install.php?s=${encodeURIComponent(wpSlug)}&tab=search&type=term` : '';
+}
+
+function getPluginsScreenUrl() {
+	const base = getAdminBase();
+	return base ? `${base}plugins.php` : '';
+}
 
 const plugins = [
 	{
@@ -41,129 +69,38 @@ const plugins = [
 export default function HomePlugins() {
 	const [pluginStatus, setPluginStatus] = useState({});
 	const [loading, setLoading] = useState(true);
-	const [actionLoading, setActionLoading] = useState({}); // {slug: true/false}
 
-		useEffect(() => {
-				async function fetchStatus() {
-					try {
-						const restBase = (typeof window !== 'undefined' && window.diviEngineApiSettings?.restUrl)
-							? window.diviEngineApiSettings.restUrl.replace(/\/?$/, '/')
-							: '/wp-json/';
-						const nonce = (typeof window !== 'undefined' && window.diviEngineApiSettings?.nonce) || '';
-						const res = await fetch(`${restBase}wpe/v1/plugins-status`, {
-							headers: {
-								'X-WP-Nonce': nonce,
-							},
-						});
-						if (!res.ok) throw new Error('Failed to fetch plugin status');
-						const data = await res.json();
-						// Map by slug for easy lookup
-						const statusMap = {};
-						data.forEach((item) => {
-							statusMap[item.slug] = item.status;
-						});
-						setPluginStatus(statusMap);
-					} catch (e) {
-						// fallback: all not installed
-						setPluginStatus({});
-					} finally {
-						setLoading(false);
-					}
-				}
-			fetchStatus();
-		}, []);
+	const pluginsScreenUrl = getPluginsScreenUrl();
 
-	// Helper to get REST base and nonce
-	function getRestBaseAndNonce() {
-		const restBase = (typeof window !== 'undefined' && window.diviEngineApiSettings?.restUrl)
-			? window.diviEngineApiSettings.restUrl.replace(/\/?$/, '/')
-			: '/wp-json/';
-		const nonce = (typeof window !== 'undefined' && window.diviEngineApiSettings?.nonce) || '';
-		return { restBase, nonce };
-	}
-
-	// Install plugin from WP.org
-	async function handleInstall(plugin) {
-		const slug = plugin.wpSlug;
-		if (!slug) return;
-		setActionLoading((prev) => ({ ...prev, [slug]: true }));
-		const { restBase, nonce } = getRestBaseAndNonce();
-		try {
-			const res = await fetch(`${restBase}wpe/v1/plugin-action`, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					'X-WP-Nonce': nonce,
-				},
-				body: JSON.stringify({ slug, action: 'install' }),
-			});
-			let data;
-			const text = await res.text();
+	useEffect(() => {
+		async function fetchStatus() {
 			try {
-				data = JSON.parse(text);
-			} catch (e) {
-				alert('Install failed: Unexpected response from server. See console for details.');
-				console.error('Install failed, server response:', text);
-				return;
-			}
-			if (data.installed) {
-				// Optionally auto-activate after install
-				if (data.main_file) {
-					await handleActivate(plugin, data.main_file);
-				}
-			} else {
-				alert('Install failed: ' + (data.message || 'Unknown error'));
-			}
-		} catch (e) {
-			alert('Install failed: ' + e.message);
-		} finally {
-			setActionLoading((prev) => ({ ...prev, [slug]: false }));
-			// Refresh status
-			window.location.reload();
-		}
-	}
-
-	// Activate plugin
-	async function handleActivate(plugin, pluginFileOverride) {
-		// Try all possible plugin files
-		const pluginFiles = pluginFileOverride ? [pluginFileOverride] : (plugin.slugs || [plugin.mainSlug]);
-		const { restBase, nonce } = getRestBaseAndNonce();
-		let activated = false;
-		for (const file of pluginFiles) {
-			if (!file) continue; // skip empty
-			setActionLoading((prev) => ({ ...prev, [file]: true }));
-			try {
-				const res = await fetch(`${restBase}wpe/v1/plugin-action`, {
-					method: 'POST',
+				const restBase = (typeof window !== 'undefined' && window.diviEngineApiSettings?.restUrl)
+					? window.diviEngineApiSettings.restUrl.replace(/\/?$/, '/')
+					: '/wp-json/';
+				const nonce = (typeof window !== 'undefined' && window.diviEngineApiSettings?.nonce) || '';
+				const res = await fetch(`${restBase}wpe/v1/plugins-status`, {
 					headers: {
-						'Content-Type': 'application/json',
 						'X-WP-Nonce': nonce,
 					},
-					body: JSON.stringify({ action: 'activate', plugin_file: file }),
 				});
+				if (!res.ok) throw new Error('Failed to fetch plugin status');
 				const data = await res.json();
-				if (data.activated) {
-					activated = true;
-					break;
-				} else if (data.message) {
-					alert('Activation failed: ' + data.message);
-				}
+				// Map by slug for easy lookup
+				const statusMap = {};
+				data.forEach((item) => {
+					statusMap[item.slug] = item.status;
+				});
+				setPluginStatus(statusMap);
 			} catch (e) {
-				alert('Activation failed: ' + e.message);
+				// fallback: all not installed
+				setPluginStatus({});
 			} finally {
-				setActionLoading((prev) => ({ ...prev, [file]: false }));
+				setLoading(false);
 			}
 		}
-		if (!activated) {
-			// Only show generic alert if no specific error was shown
-			// (if all attempts failed without a message)
-			// This is a fallback
-			// (You may see multiple alerts if multiple plugin files are tried)
-		} else {
-			// Refresh status
-			window.location.reload();
-		}
-	}
+		fetchStatus();
+	}, []);
 
 	return (
 		<div className="relative overflow-hidden rounded-lg bg-white shadow dark:bg-neutral-800">
@@ -201,7 +138,6 @@ export default function HomePlugins() {
 						{plugins.map((plugin) => {
 							// For Free Downloads for WooCommerce, check both free and pro slugs
 							let status = 'not-installed';
-							let slugForAction = plugin.slug || plugin.mainSlug;
 							let foundInactive = null;
 							let foundInstalled = false;
 							if (plugin.slugs) {
@@ -225,6 +161,7 @@ export default function HomePlugins() {
 							} else {
 								status = pluginStatus[plugin.slug] || 'not-installed';
 							}
+							const installUrl = getPluginInstallUrl(plugin.wpSlug);
 							return (
 							<li key={plugin.id} className="flex items-center justify-between gap-x-6 py-5">
 								<div className="min-w-0">
@@ -252,23 +189,32 @@ export default function HomePlugins() {
 									</div>
 								</div>
 								<div className="flex flex-none items-center gap-x-4">
-									{status === 'inactive' && foundInactive && (
-										<button
-											className="rounded-md bg-indigo-500 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus:outline-none disabled:opacity-60"
-											onClick={() => handleActivate({ ...plugin, slugs: [foundInactive] })}
-											disabled={!!actionLoading[foundInactive]}
+									{status === 'inactive' && foundInactive && pluginsScreenUrl && (
+										<a
+											href={pluginsScreenUrl}
+											className="rounded-md bg-indigo-500 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-600 focus:outline-none"
 										>
-											{actionLoading[foundInactive] ? 'Activating...' : 'Activate'}
-										</button>
+											Activate in Plugins
+										</a>
 									)}
 									{status === 'not-installed' && (
-										<button
-											className="rounded-md bg-green-600 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus:outline-none disabled:opacity-60"
-											onClick={() => handleInstall(plugin)}
-											disabled={!!actionLoading[plugin.wpSlug]}
-										>
-											{actionLoading[plugin.wpSlug] ? 'Installing...' : 'Install'}
-										</button>
+										installUrl ? (
+											<a
+												href={installUrl}
+												className="rounded-md bg-green-600 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus:outline-none"
+											>
+												Add Plugin
+											</a>
+										) : (
+											<a
+												href={plugin.href}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="rounded-md bg-green-600 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700 focus:outline-none"
+											>
+												View on WP.org
+											</a>
+										)
 									)}
 									{status === 'active' && (
 										<span className="inline-flex items-center px-2 py-1 text-xs font-medium text-green-700 dark:text-green-400">

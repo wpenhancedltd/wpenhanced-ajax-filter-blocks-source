@@ -18,6 +18,7 @@ export default function SortingTab({
         postSortOrderDatePicker,
         postSortOrderDatePickerMethod,
         postSortOrderDatePickerCustomDay,
+        postSortOrderDatePickerEndField,
         postSecondarySortOrder,
         postSecondaryOrderBy,
         postSecondarySortOrderACF,
@@ -39,6 +40,8 @@ export default function SortingTab({
                 blockJSON.attributes.postSortOrderDatePickerMethod.default ||
             postSortOrderDatePickerCustomDay !==
                 blockJSON.attributes.postSortOrderDatePickerCustomDay.default ||
+            postSortOrderDatePickerEndField !==
+                blockJSON.attributes.postSortOrderDatePickerEndField.default ||
             postSecondarySortOrder !==
                 blockJSON.attributes.postSecondarySortOrder.default ||
             postSecondaryOrderBy !==
@@ -64,6 +67,8 @@ export default function SortingTab({
                 blockJSON.attributes.postSortOrderDatePickerMethod.default,
             postSortOrderDatePickerCustomDay:
                 blockJSON.attributes.postSortOrderDatePickerCustomDay.default,
+            postSortOrderDatePickerEndField:
+                blockJSON.attributes.postSortOrderDatePickerEndField.default,
             postSecondarySortOrder:
                 blockJSON.attributes.postSecondarySortOrder.default,
             postSecondaryOrderBy:
@@ -104,7 +109,7 @@ export default function SortingTab({
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_al_sort_order_control',
+                'divi_ajax_filter_al_sort_order_control',
                 <SelectControl
                     value={postSortOrder}
                     options={[
@@ -138,7 +143,7 @@ export default function SortingTab({
                             value: 'modified',
                         },
                         // Conditionally include ACF options
-                        ...(baf_global_data?.isAcfActive ? [
+                        ...(divi_ajax_filter_global_data?.isAcfActive ? [
                             {
                                 label: __('ACF Field [PRO]1', 'divi-ajax-filter'),
                                 value: 'acf_pro',
@@ -202,24 +207,36 @@ export default function SortingTab({
                 __next40pxDefaultSize={true}
             />
             {postSortOrder === 'acf_field' &&
-                applyFilters('daf_al_sorting_acf_control', null, {
+                applyFilters('divi_ajax_filter_al_sorting_acf_control', null, {
                     setAttributes,
                     postSortOrderACF,
                     postSortOrderACFType,
                     renderSelect,
                 })}
             {postSortOrder === 'acf_date_picker' &&
-                applyFilters('daf_al_sorting_acf_date_picker_control', null, {
+                applyFilters('divi_ajax_filter_al_sorting_acf_date_picker_control', null, {
                     setAttributes,
                     postSortOrderDatePicker,
                     postSortOrderDatePickerMethod,
+                    postSortOrderDatePickerEndField,
                     renderSelect,
                 })}
+            {postSortOrder === 'acf_date_picker' &&
+                postSortOrderDatePickerMethod === 'today_future_ongoing' &&
+                applyFilters(
+                    'daf_al_sorting_acf_date_picker_end_field_control',
+                    null,
+                    {
+                        setAttributes,
+                        postSortOrderDatePickerEndField,
+                        renderSelect,
+                    }
+                )}
             {postSortOrder === 'acf_date_picker' &&
                 (postSortOrderDatePickerMethod === 'today_30' ||
                     postSortOrderDatePickerMethod === 'past_30') &&
                 applyFilters(
-                    'daf_al_sorting_acf_date_picker_custom_day_control',
+                    'divi_ajax_filter_al_sorting_acf_date_picker_custom_day_control',
                     null,
                     {
                         postSortOrderDatePickerMethod,
@@ -234,7 +251,7 @@ export default function SortingTab({
                         <strong>{__('Published Date Method', 'divi-ajax-filter')}</strong>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro title={__('Published Date Filtering', 'divi-ajax-filter')} />
                             )}
                             <Tooltip text={__('Filter posts by publication date range.', 'divi-ajax-filter')}>
@@ -243,7 +260,7 @@ export default function SortingTab({
                         </div>
                     </p>
                     {applyFilters(
-                        'daf_al_published_date_method_control',
+                        'divi_ajax_filter_al_published_date_method_control',
                         <SelectControl
                             value="pro_only"
                             options={[
@@ -258,7 +275,7 @@ export default function SortingTab({
                 </>
             )}
             {postSortOrder === 'custom_field' &&
-                applyFilters('daf_al_custom_field_sorting_control', null, {
+                applyFilters('divi_ajax_filter_al_custom_field_sorting_control', null, {
                     setAttributes,
                     customFieldMetaKey: attributes.customFieldMetaKey,
                     customFieldSortType: attributes.customFieldSortType,
@@ -275,7 +292,7 @@ export default function SortingTab({
                 </strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__(
                                 'Secondary Sort Order',
@@ -297,7 +314,7 @@ export default function SortingTab({
                 </div>
             </p>
             {applyFilters(
-                'daf_al_secondary_sort_order_control',
+                'divi_ajax_filter_al_secondary_sort_order_control',
                 <SelectControl
                     value={postSecondarySortOrder}
                     options={[
@@ -334,7 +351,7 @@ export default function SortingTab({
                             value: 'secondary_sortorder_pro',
                         },
                         // Conditionally include ACF options
-                        ...(baf_global_data?.isAcfActive ? [
+                        ...(divi_ajax_filter_global_data?.isAcfActive ? [
                             {
                                 label: __('ACF Field', 'divi-ajax-filter'),
                                 value: 'secondary_sortorder_pro',
@@ -358,7 +375,7 @@ export default function SortingTab({
                 />,
                 { postSecondarySortOrder, setAttributes }
             )}
-            {applyFilters('daf_al_secondary_sort_order_by_control', null, {
+            {applyFilters('divi_ajax_filter_al_secondary_sort_order_by_control', null, {
                 postSecondarySortOrder,
                 setAttributes,
                 postSecondaryOrderBy,
@@ -368,7 +385,7 @@ export default function SortingTab({
                 postSecondarySortOrderACFType,
             })}
             {postSecondarySortOrder === 'acf_field' &&
-                applyFilters('daf_al_secondary_sorting_acf_control', null, {
+                applyFilters('divi_ajax_filter_al_secondary_sorting_acf_control', null, {
                     postSecondarySortOrder,
                     setAttributes,
                     postSecondarySortOrderACF,
@@ -377,7 +394,7 @@ export default function SortingTab({
                 })}
             {postSecondarySortOrder === 'acf_date_picker' &&
                 applyFilters(
-                    'daf_al_secondary_sorting_acf_date_picker_control',
+                    'divi_ajax_filter_al_secondary_sorting_acf_date_picker_control',
                     null,
                     {
                         postSecondarySortOrder,
@@ -387,7 +404,7 @@ export default function SortingTab({
                     }
                 )}
             {postSecondarySortOrder === 'custom_field' &&
-                applyFilters('daf_al_secondary_custom_field_sorting_control', null, {
+                applyFilters('divi_ajax_filter_al_secondary_custom_field_sorting_control', null, {
                     setAttributes,
                     secondaryCustomFieldMetaKey: attributes.secondaryCustomFieldMetaKey,
                     secondaryCustomFieldSortType: attributes.secondaryCustomFieldSortType,

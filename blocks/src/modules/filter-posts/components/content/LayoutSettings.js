@@ -30,6 +30,7 @@ export default function LayoutSettings({
         columnGap,
         appearance,
         toggleStartState,
+        stockVisibilityMode,
         toggleSlideElementID,
         toggleSlideCloseText,
         hideReset,
@@ -48,6 +49,7 @@ export default function LayoutSettings({
             columnGap: blockJSON?.attributes?.columnGap?.default,
             appearance: blockJSON?.attributes?.appearance?.default,
             toggleStartState: blockJSON?.attributes?.toggleStartState?.default,
+            stockVisibilityMode: blockJSON?.attributes?.stockVisibilityMode?.default,
             toggleSlideElementID:
                 blockJSON?.attributes?.toggleSlideElementID?.default,
             toggleSlideCloseText:
@@ -69,6 +71,7 @@ export default function LayoutSettings({
             columnGap !== blockJSON?.attributes?.columnGap?.default ||
             appearance !== blockJSON?.attributes?.appearance?.default ||
             toggleStartState !== blockJSON?.attributes?.toggleStartState?.default ||
+            stockVisibilityMode !== blockJSON?.attributes?.stockVisibilityMode?.default ||
             toggleSlideElementID !==
                 blockJSON?.attributes?.toggleSlideElementID?.default ||
             toggleSlideCloseText !==
@@ -433,6 +436,35 @@ export default function LayoutSettings({
                     />
                 </>
             )}
+
+            <p className='customize-control-title-wrapper'>
+                <strong>
+                    {__('Out-of-stock products in filtered results', 'divi-ajax-filter')}
+                </strong>
+                <Tooltip
+                    text={__(
+                        'Choose whether out-of-stock products should follow WooCommerce defaults, always hide, or always show in AJAX-filtered results.',
+                        'divi-ajax-filter'
+                    )}
+                >
+                    <span
+                        className='dashicons dashicons-editor-help'
+                        style={{ cursor: 'pointer', marginLeft: '5px' }}
+                    />
+                </Tooltip>
+            </p>
+            <SelectControl
+                value={stockVisibilityMode}
+                options={[
+                    { label: __('Inherit WooCommerce setting', 'divi-ajax-filter'), value: 'inherit' },
+                    { label: __('Always hide', 'divi-ajax-filter'), value: 'hide' },
+                    { label: __('Always show', 'divi-ajax-filter'), value: 'show' },
+                ]}
+                onChange={(value) => setAttributes({ stockVisibilityMode: value })}
+                __nextHasNoMarginBottom={true}
+                __next40pxDefaultSize={true}
+            />
+
             {applyFilters('daf_fp_appearance_settings', null, {
                 toggleSlideCloseText,
                 setAttributes,

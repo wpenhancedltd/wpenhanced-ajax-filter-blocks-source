@@ -320,7 +320,7 @@ export default function RadioSettings({ attributes, setAttributes }) {
                 </>
             )}
 
-            {applyFilters('daf_fpi_icon_size_position', null, {
+            {applyFilters('divi_ajax_filter_fpi_icon_size_position', null, {
                 radioLimitHeight,
                 radioIconSize,
                 radioIconPositionTop,

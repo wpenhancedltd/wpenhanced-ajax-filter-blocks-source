@@ -8,13 +8,14 @@ export default function SearchSettings({
     setAttributes,
     onChangeToggleControl,
 }) {
-    const { searchPlaceholder, searchMakeNumber, searchTypingDelay } =
+    const { searchPlaceholder, searchMakeNumber, searchBrowserAutocomplete, searchTypingDelay } =
         attributes;
 
     const resetSettings = () => {
         setAttributes({
             searchPlaceholder: blockJSON.attributes.searchPlaceholder.default,
             searchMakeNumber: blockJSON.attributes.searchMakeNumber.default,
+            searchBrowserAutocomplete: blockJSON.attributes.searchBrowserAutocomplete.default,
             searchTypingDelay: blockJSON.attributes.searchTypingDelay.default,
         });
     };
@@ -24,6 +25,8 @@ export default function SearchSettings({
                 blockJSON.attributes.searchPlaceholder.default ||
             searchMakeNumber !==
                 blockJSON.attributes.searchMakeNumber.default ||
+            searchBrowserAutocomplete !==
+                blockJSON.attributes.searchBrowserAutocomplete.default ||
             searchTypingDelay !== blockJSON.attributes.searchTypingDelay.default
         );
     };
@@ -85,6 +88,37 @@ export default function SearchSettings({
                     <ToggleControl
                         checked={searchMakeNumber}
                         onChange={onChangeToggleControl('searchMakeNumber')}
+                        __nextHasNoMarginBottom={true}
+                    />
+                </FlexItem>
+            </Flex>
+
+            <Flex
+                direction='column'
+                gap='8px'
+                style={{ marginBottom: '16px' }}
+                justify='flex-start'
+            >
+                <FlexItem isBlock={true}>
+                    <Flex justify='space-between' align='center'>
+                    <span>{__('Browser Autocomplete', 'divi-ajax-filter')}</span>
+                    <Tooltip
+                        text={__(
+                            'Allow the browser to show previous search suggestions. Turn this off if you see unwanted suggestions from WordPress or other searches.',
+                            'divi-ajax-filter'
+                        )}
+                    >
+                        <span
+                            className='dashicons dashicons-editor-help'
+                            style={{ cursor: 'pointer' }}
+                        />
+                        </Tooltip>
+                        </Flex>
+                </FlexItem>
+                <FlexItem style={{ maxWidth: '32px' }}>
+                    <ToggleControl
+                        checked={searchBrowserAutocomplete}
+                        onChange={onChangeToggleControl('searchBrowserAutocomplete')}
                         __nextHasNoMarginBottom={true}
                     />
                 </FlexItem>

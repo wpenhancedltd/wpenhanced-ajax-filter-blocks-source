@@ -65,7 +65,7 @@ export default function PreloaderSetting({ attributes, setAttributes }) {
                 </Tooltip>
             </p>
             {applyFilters(
-                'daf_al_preloader_animation_control',
+                'divi_ajax_filter_al_preloader_animation_control',
                 <>
                     <SelectControl
                         value={preloaderAnimation}

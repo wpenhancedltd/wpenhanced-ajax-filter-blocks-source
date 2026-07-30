@@ -146,7 +146,7 @@ export default function MainSettingsPanel({
                 <strong>{__('Post Type', 'divi-ajax-filter')}</strong>
                 <div>
                     {applyFilters(
-                        'daf_upgrade_to_pro_control',
+                        'divi_ajax_filter_upgrade_to_pro_control',
                         <UpgradeToPro
                             title={__('Post Type', 'divi-ajax-filter')}
                             description={__(
@@ -170,7 +170,7 @@ export default function MainSettingsPanel({
             </p>
             {postTypes.length > 0 ? (
                 applyFilters(
-                    'daf_al_post_type_control',
+                    'divi_ajax_filter_al_post_type_control',
                     <RadioControl
                         selected={selectedPostTypes[0]}
                         options={postTypes.map(({ label, value }) => ({
@@ -388,7 +388,7 @@ export default function MainSettingsPanel({
                 </FlexItem>
             </Flex>
 
-            {baf_global_data?.isWooActive && <Flex
+            {divi_ajax_filter_global_data?.isWooActive && <Flex
                 direction='column'
                 gap='8px'
                 style={{ marginBottom: '16px' }}
@@ -475,7 +475,7 @@ export default function MainSettingsPanel({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Group Posts by Taxonomy?',
@@ -501,7 +501,7 @@ export default function MainSettingsPanel({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_al_group_posts_control',
+                        'divi_ajax_filter_al_group_posts_control',
                         <ToggleControl
                             checked={groupPosts}
                             onChange={onChangeToggleControl('groupPosts')}
@@ -563,7 +563,7 @@ export default function MainSettingsPanel({
                         </span>
                         <div>
                             {applyFilters(
-                                'daf_upgrade_to_pro_control',
+                                'divi_ajax_filter_upgrade_to_pro_control',
                                 <UpgradeToPro
                                     title={__(
                                         'Show Empty on Load',
@@ -589,7 +589,7 @@ export default function MainSettingsPanel({
                 </FlexItem>
                 <FlexItem style={{ maxWidth: '32px' }}>
                     {applyFilters(
-                        'daf_al_show_empty_onload_control',
+                        'divi_ajax_filter_al_show_empty_onload_control',
                         <ToggleControl
                             checked={showEmptyOnLoad}
                             onChange={onChangeToggleControl('showEmptyOnLoad')}

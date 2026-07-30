@@ -1,6 +1,6 @@
 // common/fieldsets/upload-fieldset.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Field, Label, Description } from '@/common/components/fieldset'
+import { Field, Label } from '@/common/components/fieldset'
 import { HelpModal } from '@/common/components/help-modal'
 import { FileImage, FileText, UploadCloud } from 'lucide-react'
 import { useSettingsForm } from '@/common/helpers/settings-form-context'
@@ -209,12 +209,10 @@ export function UploadFieldset({
         {label && (
           <Label htmlFor={id}>
             {label}
-            <HelpModal label={label} help={help} />
+            <HelpModal label={label} help={help} description={description} />
           </Label>
         )}
       </div>
-
-      {description && <Description>{description}</Description>}
 
       <div
         className={`max-w-lg mt-2 flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-6 transition-colors text-center ${
