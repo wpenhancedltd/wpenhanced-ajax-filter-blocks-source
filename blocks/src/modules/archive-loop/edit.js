@@ -20,7 +20,7 @@ import {
 } from '../../../../includes/shared/utils/template-utils';
 import AjaxFilterStorage from '../../../../includes/shared/helpers/ajax-filter-storage';
 
-const STORAGE_KEY = 'baf-template-picker-dismissed-forever';
+const STORAGE_KEY = 'divi-ajax-filter-template-picker-dismissed-forever';
 
 const toPascalCase = (value = '') => {
     if (!value) return '';
@@ -194,12 +194,12 @@ export default function Edit({ attributes, setAttributes, name, clientId }) {
 
         const storage = new AjaxFilterStorage(STORAGE_KEY, 365 * 24 * 60 * 60);
         const isDismissed = storage.getData();
-        const legacyDismissKey = new AjaxFilterStorage('baf-template-picker-dismissed', 365 * 24 * 60 * 60);
+        const legacyDismissKey = new AjaxFilterStorage('divi-ajax-filter-template-picker-dismissed', 365 * 24 * 60 * 60);
         const isLegacyDismissed = legacyDismissKey.getData();
         const bodyClasses = document.body.className;
         const pageIdMatch = bodyClasses.match(/(?:page-id|postid)-\d+/);
         const pageId = pageIdMatch ? pageIdMatch[0].match(/\d+/)?.[0] : '0';
-        const pageKey = `baf-template-picker-shown-page-${pageId}`;
+        const pageKey = `divi-ajax-filter-template-picker-shown-page-${pageId}`;
         const pageStorage = new AjaxFilterStorage(pageKey, 30 * 24 * 60 * 60);
         const shownOnPage = pageStorage.getData();
         

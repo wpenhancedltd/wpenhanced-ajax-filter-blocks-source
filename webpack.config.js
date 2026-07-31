@@ -1,3 +1,4 @@
+const webpack = require('webpack');
 const path = require('path');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const CssMinimizerPlugin = require('css-minimizer-webpack-plugin');
@@ -66,7 +67,8 @@ module.exports = (env, argv) => {
         },
       ],
     },
-    plugins: [
+    plugins: [
+    new webpack.BannerPlugin({ banner: 'Swiper 12.1.2 | https://swiperjs.com', raw: true, include: /carousel-swiper/ }),
       new RemoveEmptyScriptsPlugin(),
       new MiniCssExtractPlugin({
         filename: (pathData) => {

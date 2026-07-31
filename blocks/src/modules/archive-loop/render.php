@@ -3499,11 +3499,11 @@ $class_string = daf_archive_loop_classnames($attributes);
 
 ob_start();
 if (!empty($daf_style)) {
-    if (!wp_style_is('baf-block-render-inline-style', 'registered')) {
-        wp_register_style('baf-block-render-inline-style', false, array(), DE_DF_VERSION);
+    if (!wp_style_is('divi-ajax-filter-block-render-inline-style', 'registered')) {
+        wp_register_style('divi-ajax-filter-block-render-inline-style', false, array(), DE_DF_VERSION);
     }
-    wp_enqueue_style('baf-block-render-inline-style');
-    wp_add_inline_style('baf-block-render-inline-style', $daf_style);
+    wp_enqueue_style('divi-ajax-filter-block-render-inline-style');
+    wp_add_inline_style('divi-ajax-filter-block-render-inline-style', wp_strip_all_tags( (string) $daf_style ));
 }
 // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 echo '<div id="'.$block_id.'" class="et_pb_section gutenberg-ajax-filter" style="'.esc_attr( $sectionStyle ).'"><div class="' . esc_attr($class_string) . '"><div class="et_pb_module_inner">';
@@ -3519,11 +3519,11 @@ if (have_posts()) {
         wp_enqueue_script('google-maps-api', 'https://maps.googleapis.com/maps/api/js?v=3&callback=initMap&loading=async&key=' . $mapApiKey, array(), '3.0', true);
         ?>
         <?php
-        if (!wp_style_is('baf-block-render-inline-style', 'registered')) {
-            wp_register_style('baf-block-render-inline-style', false, array(), DE_DF_VERSION);
+        if (!wp_style_is('divi-ajax-filter-block-render-inline-style', 'registered')) {
+            wp_register_style('divi-ajax-filter-block-render-inline-style', false, array(), DE_DF_VERSION);
         }
-        wp_enqueue_style('baf-block-render-inline-style');
-        wp_add_inline_style('baf-block-render-inline-style', '#daf-map-inner, #et_pb_map{height:100%; width:100%;} #daf-map{margin-bottom:30px;}');
+        wp_enqueue_style('divi-ajax-filter-block-render-inline-style');
+        wp_add_inline_style('divi-ajax-filter-block-render-inline-style', '#daf-map-inner, #et_pb_map{height:100%; width:100%;} #daf-map{margin-bottom:30px;}');
         ?>
         <div id="daf-map" class="et_pb_module et_pb_map_0 et_pb_map_container" style="width: 100%; height: 400px;">
             <div id="et_pb_map" data-center-lat="0.0" data-center-lng="0.0" data-zoom="18" data-mouse-wheel="on" data-mobile-dragging="on">
@@ -3703,7 +3703,7 @@ if (have_posts()) {
             : wp_list_pluck( $wp_query->posts, 'ID' );
         if (!empty($post_ids)) {
             // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-            echo '<input type="hidden" class="daf_filter_post_ids" value="' . implode(',', $post_ids) . '">';
+            echo '<input type="hidden" class="daf_filter_post_ids" value="' . esc_attr( implode( ',', array_map( 'absint', (array) $post_ids ) ) ) . '">';
         }
     ?>
     <div class="filtered-posts-cont" role="region" aria-labelledby="filtered-posts-cont" data-ajaxload-anim="<?php echo esc_html(apply_filters('daf_archiveloop_render_filter_update_animation', 'load-6', $filter_update_animation)); ?>">
@@ -4175,11 +4175,11 @@ if (have_posts()) {
             <?php
             $baf_archive_loop_map_cluster_js = trim(ob_get_clean());
             if (!empty($baf_archive_loop_map_cluster_js)) {
-                if (!wp_script_is('baf-block-render-inline-script', 'registered')) {
-                    wp_register_script('baf-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
+                if (!wp_script_is('divi-ajax-filter-block-render-inline-script', 'registered')) {
+                    wp_register_script('divi-ajax-filter-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
                 }
-                wp_enqueue_script('baf-block-render-inline-script');
-                wp_add_inline_script('baf-block-render-inline-script', $baf_archive_loop_map_cluster_js, 'after');
+                wp_enqueue_script('divi-ajax-filter-block-render-inline-script');
+                wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_archive_loop_map_cluster_js, 'after');
             }
         }
         else {
@@ -4347,11 +4347,11 @@ if (have_posts()) {
             <?php
             $baf_archive_loop_map_points_js = trim(ob_get_clean());
             if (!empty($baf_archive_loop_map_points_js)) {
-                if (!wp_script_is('baf-block-render-inline-script', 'registered')) {
-                    wp_register_script('baf-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
+                if (!wp_script_is('divi-ajax-filter-block-render-inline-script', 'registered')) {
+                    wp_register_script('divi-ajax-filter-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
                 }
-                wp_enqueue_script('baf-block-render-inline-script');
-                wp_add_inline_script('baf-block-render-inline-script', $baf_archive_loop_map_points_js, 'after');
+                wp_enqueue_script('divi-ajax-filter-block-render-inline-script');
+                wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_archive_loop_map_points_js, 'after');
             }
         }
     }
@@ -4446,11 +4446,11 @@ if ($grid_layout == "masonry") {
     <?php
     $baf_archive_loop_macy_js = trim(ob_get_clean());
     if (!empty($baf_archive_loop_macy_js)) {
-        if (!wp_script_is('baf-block-render-inline-script', 'registered')) {
-            wp_register_script('baf-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
+        if (!wp_script_is('divi-ajax-filter-block-render-inline-script', 'registered')) {
+            wp_register_script('divi-ajax-filter-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
         }
-        wp_enqueue_script('baf-block-render-inline-script');
-        wp_add_inline_script('baf-block-render-inline-script', $baf_archive_loop_macy_js, 'after');
+        wp_enqueue_script('divi-ajax-filter-block-render-inline-script');
+        wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_archive_loop_macy_js, 'after');
     }
 }
 echo '</div></div></div>';
@@ -4520,11 +4520,11 @@ if($show_read_more == 'on' || $show_add_to_cart == 'on' || $show_variations == '
     <?php
     $baf_archive_loop_inline_js = trim(ob_get_clean());
     if (!empty($baf_archive_loop_inline_js)) {
-        if (!wp_script_is('baf-block-render-inline-script', 'registered')) {
-            wp_register_script('baf-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
+        if (!wp_script_is('divi-ajax-filter-block-render-inline-script', 'registered')) {
+            wp_register_script('divi-ajax-filter-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
         }
-        wp_enqueue_script('baf-block-render-inline-script');
-        wp_add_inline_script('baf-block-render-inline-script', $baf_archive_loop_inline_js, 'after');
+        wp_enqueue_script('divi-ajax-filter-block-render-inline-script');
+        wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_archive_loop_inline_js, 'after');
     }
 }
 // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

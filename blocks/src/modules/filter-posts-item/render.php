@@ -1557,11 +1557,11 @@ if(!empty($filterTaxonomyCatCollapseIconColor)){
 }
 
 if (!empty($daf_style)) {
-    if (!wp_style_is('baf-block-render-inline-style', 'registered')) {
-        wp_register_style('baf-block-render-inline-style', false, array(), DE_DF_VERSION);
+    if (!wp_style_is('divi-ajax-filter-block-render-inline-style', 'registered')) {
+        wp_register_style('divi-ajax-filter-block-render-inline-style', false, array(), DE_DF_VERSION);
     }
-    wp_enqueue_style('baf-block-render-inline-style');
-    wp_add_inline_style('baf-block-render-inline-style', $daf_style);
+    wp_enqueue_style('divi-ajax-filter-block-render-inline-style');
+    wp_add_inline_style('divi-ajax-filter-block-render-inline-style', wp_strip_all_tags( (string) $daf_style ));
 }
 ?>
 <div id="<?php echo esc_attr( $block_id );?>" class="<?php echo esc_attr( $class_string ) ?>" style="<?php echo esc_attr( $sectionStyle ); ?>">

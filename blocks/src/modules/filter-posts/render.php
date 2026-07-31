@@ -2723,11 +2723,11 @@ if ($grid_mobile_columns != 'auto') {
 }
 
 if (!empty($daf_style)) {
-    if (!wp_style_is('baf-block-render-inline-style', 'registered')) {
-        wp_register_style('baf-block-render-inline-style', false, array(), DE_DF_VERSION);
+    if (!wp_style_is('divi-ajax-filter-block-render-inline-style', 'registered')) {
+        wp_register_style('divi-ajax-filter-block-render-inline-style', false, array(), DE_DF_VERSION);
     }
-    wp_enqueue_style('baf-block-render-inline-style');
-    wp_add_inline_style('baf-block-render-inline-style', $daf_style);
+    wp_enqueue_style('divi-ajax-filter-block-render-inline-style');
+    wp_add_inline_style('divi-ajax-filter-block-render-inline-style', wp_strip_all_tags( (string) $daf_style ));
 }
 
 echo '<div id="'.esc_attr( $block_id ).'" style="'.esc_attr( $sectionStyle ).'">';
@@ -2945,11 +2945,11 @@ echo '<div id="'.esc_attr( $block_id ).'" style="'.esc_attr( $sectionStyle ).'">
 <?php
 $baf_filter_posts_inline_js = trim(ob_get_clean());
 if (!empty($baf_filter_posts_inline_js)) {
-    if (!wp_script_is('baf-block-render-inline-script', 'registered')) {
-        wp_register_script('baf-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
+    if (!wp_script_is('divi-ajax-filter-block-render-inline-script', 'registered')) {
+        wp_register_script('divi-ajax-filter-block-render-inline-script', '', array('jquery'), DE_DF_VERSION, true);
     }
-    wp_enqueue_script('baf-block-render-inline-script');
-    wp_add_inline_script('baf-block-render-inline-script', $baf_filter_posts_inline_js, 'after');
+    wp_enqueue_script('divi-ajax-filter-block-render-inline-script');
+    wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_filter_posts_inline_js, 'after');
 }
 echo '</div>';
 

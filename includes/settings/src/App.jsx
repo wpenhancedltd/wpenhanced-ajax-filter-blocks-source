@@ -277,7 +277,9 @@ function SettingsApp({ children }) {
     return [
       { label: 'Dashboard', url: '#dashboard', key: 'dashboard' },
       ...pluginNavItems,
-      { label: 'License', url: '#license', key: 'license' },
+      ...((typeof window !== 'undefined' && window.diviEngineApiSettings?.showLicense !== false)
+        ? [{ label: 'License', url: '#license', key: 'license' }]
+        : []),
     ];
   }, [registeredPlugins]);
 

@@ -20,14 +20,41 @@ import { AutosuggestSettings } from './sections/autosuggest-settings'
 import { Tabs } from '@/common/components/tabs'
 import { CatalogIndexMaintenance } from '../catalog/catalog-index-maintenance'
 import { getExternalEngineConnectionHint } from '../catalog/catalog-connection-utils'
+import { ProFeatureBadge } from '@/common/components/pro-feature-badge'
 
 const REST_BASE =
   (typeof window !== 'undefined' && window.diviEngineApiSettings?.restUrl)
     ? window.diviEngineApiSettings.restUrl.replace(/\/?$/, '/')
-    : '/wp-json/';
+    : '/wp-json/'
 const REST_NONCE =
   (typeof window !== 'undefined' && window.diviEngineApiSettings?.nonce) || ''
+const IS_PRO = !!(typeof window !== 'undefined' && window.diviEngineApiSettings?.isPro)
+const PRO_UPGRADE_URL =
+  (typeof window !== 'undefined' && window.diviEngineApiSettings?.proUpgradeUrl) ||
+  'https://wpenhanced.com/'
 
+function ProLockedSection({ title, description, children }) {
+  if (IS_PRO) {
+    return children
+  }
+  return (
+    <div className="relative">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <ProFeatureBadge
+          title={title}
+          description={description}
+          upgradeUrl={PRO_UPGRADE_URL}
+        />
+        <span className="text-sm text-neutral-600 dark:text-neutral-400">
+          Available in the Pro add-on. Controls below are preview-only until Pro is installed.
+        </span>
+      </div>
+      <fieldset disabled className="pointer-events-none select-none opacity-60">
+        {children}
+      </fieldset>
+    </div>
+  )
+}
 
 // Status hooks for button feedback
 function useButtonStatus() {
@@ -451,8 +478,22 @@ export default function DiviAjaxFilter({ currentSection }) {
         </aside>
       <main className="flex-1">
           {section === 'transient-caching' && <TransientCaching />}
-          {section === 'catalog-index' && <CatalogIndex resource={resource} />}
-          {section === 'auto-suggest' && <AutosuggestSettings />}
+          {section === 'catalog-index' && (
+            <ProLockedSection
+              title="Catalog index"
+              description="Advanced catalog indexing (built-in index, Typesense, Cloud Index, Elasticsearch) is included with the Pro add-on. The free plugin continues to filter using the standard WordPress query path."
+            >
+              <CatalogIndex resource={resource} />
+            </ProLockedSection>
+          )}
+          {section === 'auto-suggest' && (
+            <ProLockedSection
+              title="Auto suggest"
+              description="Search phrase indexing and Auto suggest are included with the Pro add-on."
+            >
+              <AutosuggestSettings />
+            </ProLockedSection>
+          )}
           {hasWoo && section === 'woocommerce' && <WooCommerce />}
           {!allowedSections.includes(section) && <UnknownSection section={section} />}
 

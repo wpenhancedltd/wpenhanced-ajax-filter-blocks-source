@@ -5,7 +5,7 @@ import QueryTemplateStep from './QueryTemplateStep';
 import AjaxFilterStorage from '../../../../../includes/shared/helpers/ajax-filter-storage';
 import '../../../../../css/template-picker-modal.min.css';
 
-const STORAGE_KEY = 'baf-template-picker-dismissed-forever';
+const STORAGE_KEY = 'divi-ajax-filter-template-picker-dismissed-forever';
 
 export const TemplatePickerModal = ({
   isOpen,
