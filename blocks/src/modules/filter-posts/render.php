@@ -2953,5 +2953,4 @@ if (!empty($baf_filter_posts_inline_js)) {
 }
 echo '</div>';
 
-// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-echo ob_get_clean();
+return ob_get_clean();

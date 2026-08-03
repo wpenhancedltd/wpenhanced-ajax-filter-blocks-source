@@ -4527,5 +4527,4 @@ if($show_read_more == 'on' || $show_add_to_cart == 'on' || $show_variations == '
         wp_add_inline_script('divi-ajax-filter-block-render-inline-script', $baf_archive_loop_inline_js, 'after');
     }
 }
-// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-echo ob_get_clean();
+return ob_get_clean();

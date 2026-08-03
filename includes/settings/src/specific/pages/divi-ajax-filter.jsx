@@ -33,26 +33,30 @@ const PRO_UPGRADE_URL =
   (typeof window !== 'undefined' && window.diviEngineApiSettings?.proUpgradeUrl) ||
   'https://wpenhanced.com/'
 
-function ProLockedSection({ title, description, children }) {
-  if (IS_PRO) {
-    return children
-  }
+function ProFeatureNotice({ title, description }) {
   return (
-    <div className="relative">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold dark:text-white">{title}</h2>
         <ProFeatureBadge
           title={title}
           description={description}
           upgradeUrl={PRO_UPGRADE_URL}
         />
-        <span className="text-sm text-neutral-600 dark:text-neutral-400">
-          Available in the Pro add-on. Controls below are preview-only until Pro is installed.
-        </span>
       </div>
-      <fieldset disabled className="pointer-events-none select-none opacity-60">
-        {children}
-      </fieldset>
-    </div>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        {description}{' '}
+        <a
+          href={PRO_UPGRADE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+        >
+          Learn more about the Pro add-on
+        </a>
+        .
+      </p>
+    </section>
   )
 }
 
@@ -479,20 +483,24 @@ export default function DiviAjaxFilter({ currentSection }) {
       <main className="flex-1">
           {section === 'transient-caching' && <TransientCaching />}
           {section === 'catalog-index' && (
-            <ProLockedSection
-              title="Catalog index"
-              description="Advanced catalog indexing (built-in index, Typesense, Cloud Index, Elasticsearch) is included with the Pro add-on. The free plugin continues to filter using the standard WordPress query path."
-            >
+            IS_PRO ? (
               <CatalogIndex resource={resource} />
-            </ProLockedSection>
+            ) : (
+              <ProFeatureNotice
+                title="Catalog index"
+                description="Advanced catalog indexing (built-in index, Typesense, Cloud Index, and Elasticsearch) is provided by the separate Pro add-on. It is not included in this free plugin. Filtering here uses the standard WordPress query path."
+              />
+            )
           )}
           {section === 'auto-suggest' && (
-            <ProLockedSection
-              title="Auto suggest"
-              description="Search phrase indexing and Auto suggest are included with the Pro add-on."
-            >
+            IS_PRO ? (
               <AutosuggestSettings />
-            </ProLockedSection>
+            ) : (
+              <ProFeatureNotice
+                title="Auto suggest"
+                description="Search phrase indexing and Auto suggest are provided by the separate Pro add-on. They are not included in this free plugin."
+              />
+            )
           )}
           {hasWoo && section === 'woocommerce' && <WooCommerce />}
           {!allowedSections.includes(section) && <UnknownSection section={section} />}

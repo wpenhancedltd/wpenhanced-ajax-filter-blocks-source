@@ -1769,5 +1769,4 @@ if (!empty($daf_style)) {
 <?php
 do_action('daf_filter_posts_item_render_filter_taxonomy_collapsible_categories_js', $filterTaxonomyCollapsibleCategories, $filterTaxonomyCatCollapseIcon, $filterTaxonomyCatCollapseCloseIcon );
 
-// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-echo ob_get_clean();
+return ob_get_clean();

@@ -13,7 +13,7 @@ const ORGANIZATION =
 export function getPluginConfig() {
   if (ORGANIZATION === 'wp-enhanced') {
     return {
-      slug: 'ajax-filter-blocks',
+      slug: 'blocks-ajax-filter',
       label: 'Ajax Filter Blocks',
       color: '#3b82f6',
     };
